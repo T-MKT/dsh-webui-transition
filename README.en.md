@@ -18,7 +18,7 @@ Since v1.0.0 the settings panel does a **center-origin scale**: it scales from i
 
 Since v1.1.0 the animation **duration, initial scale, and opacity start** are all configurable (global defaults with per-surface overrides, applied immediately).
 
-Since v2.0.0 the configuration form is embedded in **Plugins**: open the sidebar's Plugins page → `@tak1208/dsh-webui-transition` detail page to configure it.
+Since v2.0.0 the configuration form is embedded in **Plugins**: open the sidebar's Plugins page → open the **Web UI transitions** entry in the list to configure it.
 
 Since v2.1.0 the animation **easing curve** is configurable (global defaults with per-surface overrides, preset buttons plus custom CSS easing); all four semantic surfaces are treated equally and dialogs no longer have a dedicated curve.
 
@@ -41,7 +41,7 @@ It only takes over the two surfaces the host does not animate, covering both ent
 
 ## Settings
 
-The configuration form is embedded in the plugin manager: **Plugins (sidebar) → `@tak1208/dsh-webui-transition` → detail page**, between the description and the row list. It has two groups — fallback when no anchor is found and animation parameters:
+The configuration form is embedded in the plugin manager: **Plugins (sidebar) → Web UI transitions → detail page**, between the description and the row list. It has two groups — fallback when no anchor is found and animation parameters:
 
 | Setting | Values | Default | Meaning |
 | --- | --- | --- | --- |
