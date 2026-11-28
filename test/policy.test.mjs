@@ -119,26 +119,73 @@ describe("timing：fallback / clamp / 几何起点", () => {
   });
 });
 
-describe("easing：白名单回退与 dialog 专用缓动", () => {
-  test("非法缓动 token 回退到默认缓动", () => {
-    injectTokens({ easing: "banana" });
+describe("easing：分表面 → 全局 → 宿主 token", () => {
+  test("无设置时四个语义面都用宿主缓动 token（含对话框）", () => {
+    injectTokens({ easing: "cubic-bezier(.1, .2, .3, 1)" });
     const { policy } = createPolicyHarness();
-    assert.equal(
-      normalizeEasing(policy.tokens().easing),
-      normalizeEasing("cubic-bezier(.4,0,.2,1)")
-    );
-    assert.equal(
-      normalizeEasing(policy.timing("menu").easing),
-      normalizeEasing("cubic-bezier(.4,0,.2,1)")
-    );
+    for (const kind of ["menu", "listbox", "dialog", "mask"]) {
+      assert.equal(
+        normalizeEasing(policy.timing(kind).easing),
+        normalizeEasing("cubic-bezier(.1,.2,.3,1)"),
+        kind,
+      );
+    }
   });
 
-  test("dialog 使用专用缓动，其余面沿用 token 缓动", () => {
-    injectTokens({ easing: "cubic-bezier(.4, 0, .2, 1)" });
+  test("非法缓动 token 时四个语义面都回退默认缓动", () => {
+    injectTokens({ easing: "banana" });
     const { policy } = createPolicyHarness();
-    assert.equal(normalizeEasing(policy.timing("dialog").easing), normalizeEasing("cubic-bezier(.22,1,.36,1)"));
-    assert.equal(normalizeEasing(policy.timing("menu").easing), normalizeEasing("cubic-bezier(.4,0,.2,1)"));
-    assert.equal(normalizeEasing(policy.timing("mask").easing), normalizeEasing("cubic-bezier(.4,0,.2,1)"));
+    for (const kind of ["menu", "listbox", "dialog", "mask"]) {
+      assert.equal(
+        normalizeEasing(policy.timing(kind).easing),
+        normalizeEasing("cubic-bezier(.4,0,.2,1)"),
+        kind,
+      );
+    }
+  });
+
+  test("全局缓动作用于全部表面（含对话框）", () => {
+    const { policy } = createPolicyHarness({ settings: { easing: "ease-out" } });
+    for (const kind of ["menu", "listbox", "dialog", "mask"]) {
+      assert.equal(policy.timing(kind).easing, "ease-out", kind);
+    }
+  });
+
+  test("分表面缓动优先于全局；listbox 跟随 menu 组", () => {
+    const { policy } = createPolicyHarness({
+      settings: {
+        easing: "ease-out",
+        surfaces: { menu: { easing: "linear" }, dialog: { easing: "steps(4, end)" } },
+      },
+    });
+    assert.equal(policy.timing("menu").easing, "linear");
+    assert.equal(policy.timing("listbox").easing, "linear");
+    assert.equal(policy.timing("dialog").easing, "steps(4, end)");
+    assert.equal(policy.timing("mask").easing, "ease-out");
+  });
+
+  test("非法设置缓动被清洗为自动，回落到宿主 token", () => {
+    injectTokens({ easing: "cubic-bezier(.1, .2, .3, 1)" });
+    const { policy } = createPolicyHarness({ settings: { easing: "banana" } });
+    for (const kind of ["menu", "listbox", "dialog", "mask"]) {
+      assert.equal(
+        normalizeEasing(policy.timing(kind).easing),
+        normalizeEasing("cubic-bezier(.1,.2,.3,1)"),
+        kind,
+      );
+    }
+  });
+
+  test("reduced-motion 只把时长归零，缓动不变", () => {
+    const { policy } = createPolicyHarness({
+      reducedMotion: true,
+      settings: { easing: "linear" },
+    });
+    for (const kind of ["menu", "listbox", "dialog", "mask"]) {
+      const timing = policy.timing(kind);
+      assert.equal(timing.durationMs, 0, kind);
+      assert.equal(timing.easing, "linear", kind);
+    }
   });
 });
 

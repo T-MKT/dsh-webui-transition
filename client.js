@@ -60,7 +60,6 @@ var OBSERVED_ATTRIBUTES = [
 var HARD_EXCLUSION = '[data-dsh-transition="off"], [data-dsh-transition-ghost], [data-chat-flow], [data-chat-flow-key], [data-streaming], [data-trajectory-scroll], [data-trajectory-row-key], [role="tooltip"], [role="alert"]';
 var MOTION_MEDIA_QUERY = "(prefers-reduced-motion: reduce)";
 var DEFAULT_EASING = "cubic-bezier(.4, 0, .2, 1)";
-var DIALOG_EASING = "cubic-bezier(.22, 1, .36, 1)";
 var TOKEN_FALLBACK = {
   easing: DEFAULT_EASING,
   fastMs: 100,
@@ -76,8 +75,6 @@ var SURFACE_DEFS = {
     maxMs: 160,
     scaleFrom: 0.98,
     opacityFrom: 0,
-    easing: null,
-    // null = 用 --ds-ease-in-out
     splitFade: true,
     // 透明度下沉到直接元素子级
     animateShadow: true
@@ -90,7 +87,6 @@ var SURFACE_DEFS = {
     maxMs: 160,
     scaleFrom: 0.98,
     opacityFrom: 0,
-    easing: null,
     splitFade: true,
     animateShadow: true
   },
@@ -102,7 +98,6 @@ var SURFACE_DEFS = {
     maxMs: 240,
     scaleFrom: 0.98,
     opacityFrom: 0,
-    easing: DIALOG_EASING,
     splitFade: false,
     animateShadow: false
   },
@@ -114,7 +109,6 @@ var SURFACE_DEFS = {
     maxMs: 220,
     scaleFrom: 1,
     opacityFrom: 0,
-    easing: null,
     splitFade: false,
     animateShadow: false
   }
@@ -1049,22 +1043,24 @@ var DEFAULT_SETTINGS = Object.freeze({
   durationMs: null,
   scaleFrom: null,
   opacityFrom: null,
+  easing: null,
   surfaces: Object.freeze({
-    menu: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null }),
-    dialog: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null }),
-    mask: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null })
+    menu: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null }),
+    dialog: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null }),
+    mask: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null })
   })
 });
 function defaults() {
   const surfaces = {};
   for (const key of SURFACE_SETTING_KEYS) {
-    surfaces[key] = { durationMs: null, scaleFrom: null, opacityFrom: null };
+    surfaces[key] = { durationMs: null, scaleFrom: null, opacityFrom: null, easing: null };
   }
   return {
     fallback: DEFAULT_SETTINGS.fallback,
     durationMs: null,
     scaleFrom: null,
     opacityFrom: null,
+    easing: null,
     surfaces
   };
 }
@@ -1079,7 +1075,8 @@ function normalizeSurfaceGroup(value) {
   return {
     durationMs: normalizeNumber(group.durationMs, SETTINGS_RANGES.durationMs),
     scaleFrom: normalizeNumber(group.scaleFrom, SETTINGS_RANGES.scaleFrom),
-    opacityFrom: normalizeNumber(group.opacityFrom, SETTINGS_RANGES.opacityFrom)
+    opacityFrom: normalizeNumber(group.opacityFrom, SETTINGS_RANGES.opacityFrom),
+    easing: parseEasing(group.easing, null)
   };
 }
 function resolveStorage() {
@@ -1102,6 +1099,7 @@ function normalizeSettings(value) {
     durationMs: normalizeNumber(source.durationMs, SETTINGS_RANGES.durationMs),
     scaleFrom: normalizeNumber(source.scaleFrom, SETTINGS_RANGES.scaleFrom),
     opacityFrom: normalizeNumber(source.opacityFrom, SETTINGS_RANGES.opacityFrom),
+    easing: parseEasing(source.easing, null),
     surfaces
   };
 }
@@ -1230,7 +1228,7 @@ function createPolicy(options = {}) {
     const snapshot = tokens();
     return {
       durationMs: readReducedMotion() ? 0 : duration,
-      easing: def.easing === null ? snapshot.easing : def.easing,
+      easing: surface.easing ?? settings.easing ?? snapshot.easing,
       scaleFrom,
       opacityFrom
     };
@@ -1964,13 +1962,13 @@ function createTransitionRuntime(options = {}) {
 var NS = "webui-transition";
 var zh = {
   title: "\u8FC7\u6E21\u52A8\u753B",
-  description: "\u53EF\u8C03\u914D\u52A8\u753B\u65F6\u957F\u3001\u521D\u59CB\u7F29\u653E\u4E0E\u900F\u660E\u5EA6\u8D77\u70B9\u3002",
+  description: "\u53EF\u8C03\u914D\u52A8\u753B\u65F6\u957F\u3001\u521D\u59CB\u7F29\u653E\u3001\u900F\u660E\u5EA6\u8D77\u70B9\u4E0E\u7F13\u52A8\u66F2\u7EBF\u3002",
   fallbackTitle: "\u65E0\u951A\u70B9\u56DE\u9000\u65B9\u5F0F",
   fallbackFade: "\u4EC5\u6DE1\u5165",
   fallbackPointer: "\u70B9\u51FB\u539F\u70B9",
   hint: "\u4EC5\u6DE1\u5165\uFF1A\u4E0D\u505A\u51E0\u4F55\u52A8\u753B\uFF0C\u53EA\u505A\u900F\u660E\u5EA6\u8FC7\u6E21\u3002\u70B9\u51FB\u539F\u70B9\uFF1A\u4EE5\u6700\u8FD1\u4E00\u6B21\u70B9\u51FB\u7684\u4F4D\u7F6E\u4F5C\u4E3A\u7F29\u653E\u539F\u70B9\u3002",
   paramsTitle: "\u52A8\u753B\u53C2\u6570",
-  paramsHint: "\u5168\u5C40\u9ED8\u8BA4 + \u5206\u8868\u9762\u8986\u76D6\uFF1B\u5206\u8868\u9762\u7559\u7A7A\u5373\u8DDF\u968F\u5168\u5C40\uFF0C\u5168\u5C40\u7559\u7A7A\u5219\u81EA\u52A8\uFF08\u65F6\u957F\u8BFB\u5BBF\u4E3B token\uFF0C\u7F29\u653E/\u900F\u660E\u5EA6\u7528\u5185\u7F6E\u9ED8\u8BA4\uFF09\u3002",
+  paramsHint: "\u5168\u5C40\u9ED8\u8BA4 + \u5206\u8868\u9762\u8986\u76D6\uFF1B\u5206\u8868\u9762\u7559\u7A7A\u5373\u8DDF\u968F\u5168\u5C40\uFF0C\u5168\u5C40\u7559\u7A7A\u5219\u81EA\u52A8\uFF08\u65F6\u957F\u8BFB\u5BBF\u4E3B token\uFF0C\u7F29\u653E/\u900F\u660E\u5EA6\u7528\u5185\u7F6E\u9ED8\u8BA4\uFF0C\u7F13\u52A8\u8BFB\u5BBF\u4E3B token\uFF09\u3002",
   targetGlobal: "\u5168\u5C40",
   targetMenu: "\u83DC\u5355\u4E0E\u5217\u8868",
   targetDialog: "\u5BF9\u8BDD\u6846",
@@ -1978,6 +1976,7 @@ var zh = {
   duration: "\u52A8\u753B\u65F6\u957F\uFF08\u6BEB\u79D2\uFF09",
   scale: "\u521D\u59CB\u7F29\u653E",
   opacity: "\u900F\u660E\u5EA6\u8D77\u70B9",
+  easing: "\u7F13\u52A8\u66F2\u7EBF",
   durationHostHint: "\u7559\u7A7A\u65F6\u8BFB\u53D6\u5BBF\u4E3B\u52A8\u753B\u65F6\u957F token\u3002",
   durationGlobalHint: "\u7559\u7A7A\u65F6\u8DDF\u968F\u5168\u5C40\uFF1B0 \u8868\u793A\u5173\u95ED\u8BE5\u8868\u9762\u7EC4\u7684\u8FC7\u6E21\u52A8\u753B\u3002",
   scaleDefaultHint: "\u7559\u7A7A\u65F6\u4F7F\u7528\u5185\u7F6E\u9ED8\u8BA4\uFF08\u7EA6 0.98\uFF09\u3002",
@@ -1985,20 +1984,27 @@ var zh = {
   scaleMaskHint: "\u906E\u7F69\u9ED8\u8BA4\u56FA\u5B9A\u4E3A 1\uFF08\u5168\u5C40\u7F29\u653E\u4E0D\u4F5C\u7528\u4E8E\u906E\u7F69\uFF09\uFF0C\u7559\u7A7A\u65F6\u8DDF\u968F\u9ED8\u8BA4\u3002",
   opacityDefaultHint: "\u7559\u7A7A\u65F6\u4F7F\u7528\u5185\u7F6E\u9ED8\u8BA4 0\u3002",
   opacityGlobalHint: "\u7559\u7A7A\u65F6\u8DDF\u968F\u5168\u5C40\u900F\u660E\u5EA6\u3002",
+  easingHostHint: "\u7559\u7A7A\u65F6\u8BFB\u53D6\u5BBF\u4E3B\u7F13\u52A8 token\uFF08--ds-ease-in-out\uFF09\uFF1B\u53EF\u586B linear\u3001ease-out\u3001cubic-bezier(.4, 0, .2, 1) \u7B49\u3002",
+  easingGlobalHint: "\u7559\u7A7A\u65F6\u8DDF\u968F\u5168\u5C40\u7F13\u52A8\u66F2\u7EBF\u3002",
+  easingPresetLinear: "\u7EBF\u6027",
+  easingPresetStandard: "\u6807\u51C6",
+  easingPresetDecelerate: "\u51CF\u901F",
+  easingPresetEmphasized: "\u5F3A\u8C03",
   auto: "\u81EA\u52A8",
   custom: "\u5DF2\u81EA\u5B9A\u4E49",
   useAuto: "\u6539\u4E3A\u81EA\u52A8",
-  invalidNumber: "\u8BF7\u8F93\u5165\u6709\u6548\u6570\u5B57\u3002"
+  invalidNumber: "\u8BF7\u8F93\u5165\u6709\u6548\u6570\u5B57\u3002",
+  invalidEasing: "\u8BF7\u8F93\u5165\u5408\u6CD5\u7684 CSS \u7F13\u52A8\uFF08\u5173\u952E\u5B57\u3001cubic-bezier \u6216 steps\uFF09\u3002"
 };
 var en = {
   title: "Transitions",
-  description: "Tune animation duration, initial scale, and opacity start.",
+  description: "Tune animation duration, initial scale, opacity start, and easing curve.",
   fallbackTitle: "Fallback when no anchor",
   fallbackFade: "Fade only",
   fallbackPointer: "Pointer origin",
   hint: "Fade only: no geometric animation, opacity only. Pointer origin: scale from the most recent pointer position.",
   paramsTitle: "Animation parameters",
-  paramsHint: "Global defaults with per-surface overrides. A surface field left empty follows the global value; a global field left empty is automatic (duration from the host token, scale/opacity from built-in defaults).",
+  paramsHint: "Global defaults with per-surface overrides. A surface field left empty follows the global value; a global field left empty is automatic (duration and easing from the host tokens, scale/opacity from built-in defaults).",
   targetGlobal: "Global",
   targetMenu: "Menus & lists",
   targetDialog: "Dialogs",
@@ -2006,6 +2012,7 @@ var en = {
   duration: "Duration (ms)",
   scale: "Initial scale",
   opacity: "Opacity start",
+  easing: "Easing curve",
   durationHostHint: "Leave empty to read the host's animation duration token.",
   durationGlobalHint: "Leave empty to follow the global value; 0 disables the transition for this surface group.",
   scaleDefaultHint: "Leave empty to use the built-in default (about 0.98).",
@@ -2013,10 +2020,17 @@ var en = {
   scaleMaskHint: "Masks are fixed at 1 by default (the global scale does not apply to masks); leave empty to use that default.",
   opacityDefaultHint: "Leave empty to use the built-in default of 0.",
   opacityGlobalHint: "Leave empty to follow the global opacity.",
+  easingHostHint: "Leave empty to read the host easing token (--ds-ease-in-out); accepts linear, ease-out, cubic-bezier(.4, 0, .2, 1), and more.",
+  easingGlobalHint: "Leave empty to follow the global easing curve.",
+  easingPresetLinear: "Linear",
+  easingPresetStandard: "Standard",
+  easingPresetDecelerate: "Decelerate",
+  easingPresetEmphasized: "Emphasized",
   auto: "Auto",
   custom: "Custom",
   useAuto: "Use auto",
-  invalidNumber: "Enter a valid number."
+  invalidNumber: "Enter a valid number.",
+  invalidEasing: "Enter a valid CSS easing (a keyword, cubic-bezier, or steps)."
 };
 
 // src/settings-page.js
@@ -2025,6 +2039,19 @@ var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primit
 var { useEffect, useState } = import_react.default;
 var TARGETS = ["global", "menu", "dialog", "mask"];
 var PARAMS = ["durationMs", "scaleFrom", "opacityFrom"];
+var FIELDS = [...PARAMS, "easing"];
+var EASING_PRESETS = Object.freeze([
+  Object.freeze({ key: "linear", value: "linear" }),
+  Object.freeze({ key: "standard", value: "cubic-bezier(.4, 0, .2, 1)" }),
+  Object.freeze({ key: "decelerate", value: "cubic-bezier(0, 0, .2, 1)" }),
+  Object.freeze({ key: "emphasized", value: "cubic-bezier(.22, 1, .36, 1)" })
+]);
+var EASING_PRESET_LABEL_KEYS = {
+  linear: "easingPresetLinear",
+  standard: "easingPresetStandard",
+  decelerate: "easingPresetDecelerate",
+  emphasized: "easingPresetEmphasized"
+};
 var TARGET_LABEL_KEYS = {
   global: "targetGlobal",
   menu: "targetMenu",
@@ -2034,7 +2061,8 @@ var TARGET_LABEL_KEYS = {
 var PARAM_LABEL_KEYS = {
   durationMs: "duration",
   scaleFrom: "scale",
-  opacityFrom: "opacity"
+  opacityFrom: "opacity",
+  easing: "easing"
 };
 var containerStyle = {
   maxWidth: 720,
@@ -2070,6 +2098,11 @@ var fieldWrapperStyle = {
   flexDirection: "column",
   gap: 4
 };
+var presetsRowStyle = {
+  display: "flex",
+  flexWrap: "wrap",
+  gap: 8
+};
 function fieldKey(target, param) {
   return target + ":" + param;
 }
@@ -2079,7 +2112,9 @@ function withoutKey(map, key) {
   return next;
 }
 function textFor(value) {
-  return typeof value === "number" ? String(value) : "";
+  if (typeof value === "number") return String(value);
+  if (typeof value === "string") return value;
+  return "";
 }
 function storedValue(settings, target, param) {
   if (target === "global") return settings[param];
@@ -2089,7 +2124,7 @@ function storedValue(settings, target, param) {
 function draftsFrom(settings) {
   const drafts = {};
   for (const target of TARGETS) {
-    for (const param of PARAMS) {
+    for (const param of FIELDS) {
       drafts[fieldKey(target, param)] = textFor(storedValue(settings, target, param));
     }
   }
@@ -2111,6 +2146,9 @@ function withValue(settings, target, param, value) {
 function hintKeyFor(target, param) {
   if (param === "durationMs") {
     return target === "global" ? "durationHostHint" : "durationGlobalHint";
+  }
+  if (param === "easing") {
+    return target === "global" ? "easingHostHint" : "easingGlobalHint";
   }
   if (param === "scaleFrom") {
     if (target === "global") return "scaleDefaultHint";
@@ -2139,7 +2177,7 @@ function createSettingsPage({ readSettings: readSettings2, writeSettings: writeS
       }
       applySettings(next);
     };
-    const commit = (fieldTarget, param) => {
+    const commitNumber = (fieldTarget, param) => {
       const key = fieldKey(fieldTarget, param);
       const text = drafts[key] === void 0 ? "" : drafts[key];
       const trimmed = text.trim();
@@ -2167,15 +2205,47 @@ function createSettingsPage({ readSettings: readSettings2, writeSettings: writeS
       }
       writeField(fieldTarget, param, value);
     };
+    const commitEasing = (fieldTarget, rawText) => {
+      const key = fieldKey(fieldTarget, "easing");
+      const trimmed = String(rawText === void 0 || rawText === null ? "" : rawText).trim();
+      const current = storedValue(settings, fieldTarget, "easing");
+      if (trimmed === "") {
+        if (current === null) {
+          setDrafts((previous) => ({ ...previous, [key]: "" }));
+          setInvalid((previous) => withoutKey(previous, key));
+          return;
+        }
+        writeField(fieldTarget, "easing", null);
+        return;
+      }
+      const parsed = parseEasing(trimmed, null);
+      if (parsed === null) {
+        setDrafts((previous) => ({ ...previous, [key]: textFor(current) }));
+        setInvalid((previous) => withoutKey(previous, key));
+        return;
+      }
+      if (parsed === current) {
+        setDrafts((previous) => ({ ...previous, [key]: textFor(current) }));
+        setInvalid((previous) => withoutKey(previous, key));
+        return;
+      }
+      writeField(fieldTarget, "easing", parsed);
+    };
+    const commit = (fieldTarget, param) => {
+      if (param === "easing") {
+        commitEasing(fieldTarget, drafts[fieldKey(fieldTarget, param)]);
+        return;
+      }
+      commitNumber(fieldTarget, param);
+    };
     const edit = (fieldTarget, param, text) => {
       const key = fieldKey(fieldTarget, param);
       const trimmed = String(text).trim();
       setDrafts((previous) => ({ ...previous, [key]: text }));
       setInvalid((previous) => {
-        if (trimmed !== "" && !Number.isFinite(Number(trimmed))) {
-          return { ...previous, [key]: true };
-        }
-        return withoutKey(previous, key);
+        if (trimmed === "") return withoutKey(previous, key);
+        const illegal = param === "easing" ? parseEasing(trimmed, null) === null : !Number.isFinite(Number(trimmed));
+        return illegal ? { ...previous, [key]: true } : withoutKey(previous, key);
       });
     };
     const changeFallback = (value) => {
@@ -2204,7 +2274,7 @@ function createSettingsPage({ readSettings: readSettings2, writeSettings: writeS
       id: "dsh-webui-transition-target-" + value,
       panelId: "dsh-webui-transition-panel-" + value
     }));
-    const fields = PARAMS.map((param) => {
+    const fields = FIELDS.map((param) => {
       const key = fieldKey(target, param);
       const value = storedValue(settings, target, param);
       return import_react.default.createElement(
@@ -2230,12 +2300,30 @@ function createSettingsPage({ readSettings: readSettings2, writeSettings: writeS
           overriddenLabel: t("custom"),
           resetLabel: t("useAuto"),
           invalid: !!invalid[key],
-          invalidLabel: t("invalidNumber"),
+          invalidLabel: param === "easing" ? t("invalidEasing") : t("invalidNumber"),
           onEdit: (text) => edit(target, param, text),
           onReset: () => writeField(target, param, null)
         })
       );
     });
+    const presetsRow = import_react.default.createElement(
+      "div",
+      { style: presetsRowStyle },
+      EASING_PRESETS.map(
+        (preset) => import_react.default.createElement(
+          import_dsh_client_ui_primitives.Button,
+          {
+            key: preset.key,
+            id: "dsh-webui-transition-" + target + "-easing-preset-" + preset.key,
+            type: "button",
+            size: "sm",
+            variant: "ghost",
+            onClick: () => commitEasing(target, preset.value)
+          },
+          t(EASING_PRESET_LABEL_KEYS[preset.key])
+        )
+      )
+    );
     return import_react.default.createElement(
       "div",
       { style: containerStyle },
@@ -2281,7 +2369,8 @@ function createSettingsPage({ readSettings: readSettings2, writeSettings: writeS
           "aria-labelledby": "dsh-webui-transition-target-" + target,
           style: fieldsStyle
         },
-        fields
+        fields,
+        presetsRow
       )
     );
   }

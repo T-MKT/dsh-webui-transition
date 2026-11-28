@@ -6,6 +6,7 @@
  *
  * v1.1.0 起 `timing(kind)` 是「设置 → 最终参数」的唯一收口：每次调用读取最新设置快照，
  * 按「分表面 → 全局 → token / SURFACE_DEFS」算出 durationMs / scaleFrom / opacityFrom。
+ * v2.1.0 起缓动曲线也走同一条链路（四个 kind 一视同仁，不再有对话框专属缓动）。
  * 设置缺省（全 null）时行为与 v1.0.0 完全一致。
  */
 
@@ -138,7 +139,7 @@ export function createPolicy(options = {}) {
     const snapshot = tokens();
     return {
       durationMs: readReducedMotion() ? 0 : duration,
-      easing: def.easing === null ? snapshot.easing : def.easing,
+      easing: surface.easing ?? settings.easing ?? snapshot.easing,
       scaleFrom: scaleFrom,
       opacityFrom: opacityFrom,
     };

@@ -24,17 +24,18 @@ dsh-webui-transition/                         # 根包 = bundle + 主 client 插
 │   ├── v0.2.0/...
 │   ├── v0.3.0/...
 │   ├── v1.1.0/...
-│   └── v1.2.0/...
+│   ├── v1.2.0/...
+│   └── v2.1.0/...
 ├── .github/workflows/ci.yml                  # CI：install / build / test / 产物一致性
 ├── assets/icons/logo.png                     # 插件清单图标（package.json.icon）
 ├── src/                                      # ESM 源码（esbuild 入口：src/browser.js）
-│   ├── defs.js                               # 常量 + SURFACE_DEFS 表面描述符
-│   ├── utils.js                              # 通用小工具（CSS 解析 / 默认依赖 / 语义工具）
-│   ├── policy.js                             # createPolicy：token / reduced-motion / 读取设置计算最终 timing
+│   ├── defs.js                               # 常量（含宿主缓动 token 兜底）+ SURFACE_DEFS 表面描述符
+│   ├── utils.js                              # 通用小工具（CSS 解析 / 缓动白名单 / 默认依赖 / 语义工具）
+│   ├── policy.js                             # createPolicy：token / reduced-motion / 读取设置计算最终 timing（含缓动优先级）
 │   ├── tracker.js                            # createSurfaceTracker：表面状态机 + DOM 分类
 │   ├── gate.js                               # createGate：兼容性门卫（WAAPI / CSS animation / CSS transition）
-│   ├── settings.js                           # 设置契约：回退方式 + 三参数 + 分表面组（读/逐字段清洗/写）
-│   ├── settings-page.js                      # React 配置页：回退方式 + 目标 + 三个数字字段（插件详情页内嵌）
+│   ├── settings.js                           # 设置契约：回退方式 + 四参数（时长 / 初始缩放 / 透明度起点 / 缓动）+ 分表面组（读/逐字段清洗/写）
+│   ├── settings-page.js                      # React 配置页：回退方式 + 目标 + 三个数字字段 + 缓动字段与预设（插件详情页内嵌）
 │   ├── settings-locale.js                    # 配置页 zh/en 扁平字典
 │   ├── panel-marker.js                       # 观察 body：给设置面板打中心原点标记
 │   ├── origin.js                             # 交互捕获 / 触发源解析 / origin 几何

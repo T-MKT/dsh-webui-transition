@@ -20,6 +20,8 @@ v1.1.0 起动画**时长、初始缩放、透明度起点**均可调配（全局
 
 v2.0.0 起设置表单内嵌在**插件管理**：打开左侧栏“插件”页 → `@tak1208/dsh-webui-transition` 详情页即可配置。
 
+v2.1.0 起动画**缓动曲线**可调配（全局默认 + 按表面组覆盖，预设按钮 + 自定义 CSS 缓动）；四个语义面一视同仁，对话框不再有专属曲线。
+
 ## 效果范围
 
 只接管宿主本来没有动效的两处表面，入场与退场都做：
@@ -33,7 +35,7 @@ v2.0.0 起设置表单内嵌在**插件管理**：打开左侧栏“插件”页
 - **原点感知**：触发源按优先级推断——DOM 邻接（子菜单 / 非 portal wrapper）→ `aria-controls` → `[aria-expanded="true"][aria-haspopup]`（24px 邻接闸门 + 1400px 距离上限）→ 最近指针目标（2.5s 内）→ 键盘焦点。推断不到时按设置回退。
 - **表面级原点标记**：表面所属插件可在表面元素上打 `data-dsh-transition-origin="center"`，动画逻辑对该表面**无条件**以自身正中心为 `transform-origin`，跳过触发源推断与回退。当前由本插件给设置面板打该标记（标记由插件自己打；动画逻辑不识别 `data-shortcut-modal`、`aria-modal` 等宿主属性）。
 - **回退模式**：`仅淡入`（默认，不做任何几何动画）或 `点击原点`（以最近一次指针位置为缩放原点）；两者都取不到时仍退化为仅淡入。
-- 时长与缓动优先读宿主 token（`--ds-transition-duration`、`--ds-transition-duration-fast`、`--ds-ease-in-out`），并做区间 clamp；缺省值即上表。动画参数可在设置页覆盖（见下节）。
+- 时长优先读宿主 token（`--ds-transition-duration`、`--ds-transition-duration-fast`）并做区间 clamp；缓动缺省读 `--ds-ease-in-out`。这些默认值都可在设置页覆盖（见下节）。
 - 关闭时宿主会把节点瞬时卸载，因此退场使用「幽灵副本」：克隆一份 `inert` 的副本插回原位，播完即删，不拦截交互、也不进入无障碍树。
 - 每个元素同帧只播一次入场，避免重复触发。
 
@@ -47,13 +49,15 @@ v2.0.0 起设置表单内嵌在**插件管理**：打开左侧栏“插件”页
 | 动画时长 | 0–1000 毫秒整数 | 自动 | 过渡时长；`0` 表示关闭该表面组的过渡动画 |
 | 初始缩放 | 0.5–1.0（两位小数） | 自动 | 入场缩放的起点；`1` 表示不做缩放 |
 | 透明度起点 | 0–1.0（两位小数） | 自动 | 入场透明度的起点；`0` 表示从完全透明开始 |
+| 缓动曲线 | CSS 缓动关键字 / `cubic-bezier(...)` / `steps(...)` | 自动 | 过渡的缓动曲线；留空时读宿主 `--ds-ease-in-out` |
 
 动画参数分两层：**全局**与**分表面组**（菜单与列表 / 对话框 / 遮罩；「菜单与列表」同时作用于 `role="menu"` 与 `role="listbox"`）。
 
-- **优先级**：分表面值 → 全局值 → 内置默认。分表面留空即跟随全局；全局留空则沿用原有行为：时长读宿主 token（`--ds-transition-duration` / `--ds-transition-duration-fast`）并按各表面区间 clamp，缩放/透明度用内置默认（菜单与对话框 0.98、遮罩 1；透明度均从 0 开始）。
+- **优先级**：分表面值 → 全局值 → 内置默认。分表面留空即跟随全局；全局留空则沿用原有行为：时长读宿主 token（`--ds-transition-duration` / `--ds-transition-duration-fast`）并按各表面区间 clamp，缩放/透明度用内置默认（菜单与对话框 0.98、遮罩 1；透明度均从 0 开始），缓动读宿主 `--ds-ease-in-out`。四个目标一视同仁：对话框没有专属曲线。
 - 用户显式设置的时长按 0–1000ms 校验，**不套用**各表面原有的 120–240ms 区间 clamp；`0` 表示该表面组入场与退场都不播过渡。
 - **遮罩例外**：全屏遮罩从 `scale(<1)` 入场会露出页面边缘，因此全局缩放不作用于遮罩（遮罩默认固定 1）；只有显式设置「遮罩」的缩放才生效。
-- 字段留空 = 自动；失焦或回车提交；非数字输入不写入并在失焦时回退；「改为自动」按钮把单项恢复为自动。
+- 缓动曲线可点四个预设（线性 / 标准 / 减速 / 强调）一键填入，也可手写任意合法 CSS 缓动；非法输入不写入并在失焦时回退。
+- 字段留空 = 自动；失焦或回车提交；非数字 / 非法缓动输入不写入并在失焦时回退；「改为自动」按钮把单项恢复为自动。
 - `prefers-reduced-motion` 优先级高于设置：开启时所有过渡时长归零。
 - 存储：`localStorage` key `dsh.webui-transition.settings.v1`，JSON 形如：
 
@@ -63,10 +67,11 @@ v2.0.0 起设置表单内嵌在**插件管理**：打开左侧栏“插件”页
   "durationMs": null,
   "scaleFrom": 0.96,
   "opacityFrom": null,
+  "easing": null,
   "surfaces": {
-    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null },
-    "dialog": { "durationMs": null, "scaleFrom": null, "opacityFrom": null },
-    "mask": { "durationMs": null, "scaleFrom": null, "opacityFrom": null }
+    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null, "easing": "cubic-bezier(.4, 0, .2, 1)" },
+    "dialog": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null },
+    "mask": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null }
   }
 }
 ```
@@ -130,11 +135,11 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 
 - `defs.js`（常量与 `SURFACE_DEFS` 表面描述符）
 - `utils.js`（通用小工具）
-- `policy.js`（createPolicy：token / reduced-motion / 读取设置计算最终时长与几何参数）
+- `policy.js`（createPolicy：token / reduced-motion / 读取设置计算最终时长、几何参数与缓动）
 - `tracker.js`（表面状态机与 DOM 分类）
 - `gate.js`（WAAPI / CSS animation / CSS transition 冲突门卫）
-- `settings.js`（localStorage 设置契约：回退方式 + 三个可调参数 + 分表面组，逐字段清洗与 clamp）
-- `settings-page.js`（React 配置页：`SegmentedControl` 回退方式 + `SegmentedTabs` 全局 / 分表面目标 + `SettingsValueField` 三个数字字段）
+- `settings.js`（localStorage 设置契约：回退方式 + 四个可调参数（时长 / 初始缩放 / 透明度起点 / 缓动曲线）+ 分表面组，逐字段清洗与 clamp）
+- `settings-page.js`（React 配置页：`SegmentedControl` 回退方式 + `SegmentedTabs` 全局 / 分表面目标 + `SettingsValueField` 三个数字字段与缓动字段 + 缓动预设按钮）
 - `settings-locale.js`（配置页 zh/en 文案）
 - `panel-marker.js`（观察 `document.body` 给设置面板打中心原点标记）
 - `origin.js`（交互捕获、触发源解析与 origin 几何）

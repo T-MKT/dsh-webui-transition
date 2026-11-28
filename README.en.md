@@ -20,6 +20,8 @@ Since v1.1.0 the animation **duration, initial scale, and opacity start** are al
 
 Since v2.0.0 the configuration form is embedded in **Plugins**: open the sidebar's Plugins page → `@tak1208/dsh-webui-transition` detail page to configure it.
 
+Since v2.1.0 the animation **easing curve** is configurable (global defaults with per-surface overrides, preset buttons plus custom CSS easing); all four semantic surfaces are treated equally and dialogs no longer have a dedicated curve.
+
 ## Scope
 
 It only takes over the two surfaces the host does not animate, covering both enter and exit:
@@ -33,7 +35,7 @@ It only takes over the two surfaces the host does not animate, covering both ent
 - **Origin-aware**: the trigger is inferred in priority order — DOM adjacency (submenu / non-portal wrapper) → `aria-controls` → `[aria-expanded="true"][aria-haspopup]` (24px adjacency gate + 1400px distance cap) → most recent pointer target (within 2.5s) → keyboard focus. When nothing can be inferred, the configured fallback applies.
 - **Surface-level origin marker**: a plugin that owns a surface may set `data-dsh-transition-origin="center"` on it; the animation code then **unconditionally** uses the surface's own center as `transform-origin`, skipping trigger inference and the fallback. Currently this plugin marks the settings panel (the marker belongs to the owning plugin; the animation code recognises no host attributes such as `data-shortcut-modal` or `aria-modal`).
 - **Fallback modes**: `Fade only` (default, no geometry at all) or `Pointer origin` (scale from the most recent pointer position); if neither is available it still degrades to fade only.
-- Duration and easing are read from host tokens (`--ds-transition-duration`, `--ds-transition-duration-fast`, `--ds-ease-in-out`) and clamped; the fallbacks are the values above. Animation parameters can be overridden in the settings page (see below).
+- Duration is read from the host tokens (`--ds-transition-duration`, `--ds-transition-duration-fast`) and clamped; easing defaults to `--ds-ease-in-out`. All of these defaults can be overridden in the settings page (see below).
 - The host unmounts these nodes instantly on close, so exit uses a "ghost copy": an `inert` clone is inserted back in place and removed once the animation settles. It intercepts no input and stays out of the accessibility tree.
 - Each element animates once per frame, so duplicate triggers do not replay it.
 
@@ -47,13 +49,15 @@ The configuration form is embedded in the plugin manager: **Plugins (sidebar) �
 | Duration | integer 0–1000 ms | Auto | Transition duration; `0` disables transitions for that surface group |
 | Initial scale | 0.5–1.0 (two decimals) | Auto | Start of the entry scale; `1` means no scaling |
 | Opacity start | 0–1.0 (two decimals) | Auto | Start of the entry opacity; `0` means fully transparent |
+| Easing curve | a CSS easing keyword / `cubic-bezier(...)` / `steps(...)` | Auto | Transition easing; empty reads the host `--ds-ease-in-out` |
 
 Animation parameters have two layers: **global** and **per surface group** (menus & lists / dialogs / masks; "menus & lists" covers both `role="menu"` and `role="listbox"`).
 
-- **Priority**: surface value → global value → built-in default. An empty surface field follows the global value; an empty global field keeps the previous behaviour: duration from the host token (`--ds-transition-duration` / `--ds-transition-duration-fast`) clamped per surface, scale/opacity from built-in defaults (menus and dialogs 0.98, masks 1; opacity starts at 0).
+- **Priority**: surface value → global value → built-in default. An empty surface field follows the global value; an empty global field keeps the previous behaviour: duration from the host token (`--ds-transition-duration` / `--ds-transition-duration-fast`) clamped per surface, scale/opacity from built-in defaults (menus and dialogs 0.98, masks 1; opacity starts at 0), easing from the host `--ds-ease-in-out`. All four targets are treated equally: dialogs have no dedicated curve.
 - An explicitly configured duration is validated against 0–1000 ms and does **not** use the per-surface 120–240 ms clamp; `0` disables both enter and exit transitions for that surface group.
 - **Mask exception**: a full-screen mask entering from `scale(<1)` exposes the page edges, so the global scale does not apply to masks (masks stay fixed at 1); only an explicit mask scale overrides that.
-- Leaving a field empty means automatic; commit on blur or Enter; non-numeric input is not written and reverts on blur; the "restore to automatic" button resets one field to automatic.
+- The easing curve has four presets (Linear / Standard / Decelerate / Emphasized) that fill the field in one click; any valid CSS easing can also be typed. Invalid input is not written and reverts on blur.
+- Leaving a field empty means automatic; commit on blur or Enter; non-numeric / invalid easing input is not written and reverts on blur; the "restore to automatic" button resets one field to automatic.
 - `prefers-reduced-motion` outranks settings: when it is on, every transition duration becomes 0.
 - Storage: `localStorage` key `dsh.webui-transition.settings.v1`, JSON such as:
 
@@ -63,10 +67,11 @@ Animation parameters have two layers: **global** and **per surface group** (menu
   "durationMs": null,
   "scaleFrom": 0.96,
   "opacityFrom": null,
+  "easing": null,
   "surfaces": {
-    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null },
-    "dialog": { "durationMs": null, "scaleFrom": null, "opacityFrom": null },
-    "mask": { "durationMs": null, "scaleFrom": null, "opacityFrom": null }
+    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null, "easing": "cubic-bezier(.4, 0, .2, 1)" },
+    "dialog": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null },
+    "mask": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null }
   }
 }
 ```
@@ -130,11 +135,11 @@ The repository is a single package, one dsh bundle + one client plugin. The sour
 
 - `defs.js` (constants and the `SURFACE_DEFS` surface descriptors)
 - `utils.js` (shared small utilities)
-- `policy.js` (createPolicy: token / reduced-motion / reads settings to compute the final duration and geometry)
+- `policy.js` (createPolicy: token / reduced-motion / reads settings to compute the final duration, geometry, and easing)
 - `tracker.js` (surface state machine and DOM classification)
 - `gate.js` (WAAPI / CSS animation / CSS transition conflict gate)
-- `settings.js` (localStorage settings contract: fallback mode + three animation parameters + per-surface groups, with per-field normalisation and clamping)
-- `settings-page.js` (the React configuration page: `SegmentedControl` fallback mode + `SegmentedTabs` global / per-surface targets + `SettingsValueField` numeric fields)
+- `settings.js` (localStorage settings contract: fallback mode + four animation parameters (duration / initial scale / opacity start / easing curve) + per-surface groups, with per-field normalisation and clamping)
+- `settings-page.js` (the React configuration page: `SegmentedControl` fallback mode + `SegmentedTabs` global / per-surface targets + `SettingsValueField` numeric fields and the easing field + easing preset buttons)
 - `settings-locale.js` (zh/en copy for the configuration page)
 - `panel-marker.js` (observes `document.body` to mark the settings panel with the center origin)
 - `origin.js` (interaction capture, trigger resolution, and origin geometry)

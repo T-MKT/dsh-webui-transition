@@ -4,10 +4,11 @@
  * Node 直接 import 源码时解析不到 shell 的 baseline 共享模块
  * `@deepseek-ai/dsh-client-ui-primitives`，用 Node 24 的 module.registerHooks
  * 把该 specifier 重定向到内联的 data: 模块桩（SegmentedControl / SegmentedTabs /
- * SettingsValueField，按真实组件的 DOM 契约实现），不新增 helper 文件。
+ * Button / SettingsValueField，按真实组件的 DOM 契约实现），不新增 helper 文件。
  *
  * 依据：.agents/plan/v0.3.0/origin-aware-and-settings.md §2.4 / §3.6.1；
- * 动画参数字段见 .agents/plan/v1.1.0/animation-params.md §2.5 / §3.3.1 Agent B。
+ * 动画参数字段见 .agents/plan/v1.1.0/animation-params.md §2.5 / §3.3.1 Agent B；
+ * 缓动曲线字段与预设按钮见 .agents/plan/v2.1.0/custom-easing.md §2.5 / §3.3.1 Agent B。
  */
 
 import assert from "node:assert/strict";
@@ -83,6 +84,12 @@ export function SegmentedTabs({ items, value, onChange, label }) {
   );
 }
 
+// 真实 Button：variant（ghost|outline|primary|toolbar）/ size 由组件消费，
+// 其余 props（id / data-* / onClick / disabled…）透传给 <button>。
+export function Button({ children, variant, size, ...props }) {
+  return React.createElement("button", Object.assign({ type: "button" }, props), children);
+}
+
 export function SettingsValueField(props) {
   return React.createElement(
     "div",
@@ -91,6 +98,7 @@ export function SettingsValueField(props) {
     React.createElement("input", {
       id: props.id,
       value: props.text,
+      placeholder: props.placeholder,
       "aria-invalid": props.invalid ? true : undefined,
       onChange: (event) => props.onEdit(event.target.value),
     }),
@@ -126,7 +134,16 @@ globalThis.__DSH_SETTINGS_TEST_REACT__ = React;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 // 必须在 registerHooks 之后动态 import，源码里的 primitives 依赖才会命中桩。
-const { createSettingsPage } = await import("../src/settings-page.js");
+const { EASING_PRESETS, createSettingsPage } = await import("../src/settings-page.js");
+
+// 冻结的预设契约（.agents/plan/v2.1.0/custom-easing.md §2.4）：UI 糖，值可直接被 parseEasing 接受。
+const CONTRACT_PRESETS = [
+  { key: "linear", value: "linear" },
+  { key: "standard", value: "cubic-bezier(.4, 0, .2, 1)" },
+  { key: "decelerate", value: "cubic-bezier(0, 0, .2, 1)" },
+  { key: "emphasized", value: "cubic-bezier(.22, 1, .36, 1)" },
+];
+const EASING = "cubic-bezier(.4, 0, .2, 1)";
 
 const act = React.act;
 const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
@@ -185,6 +202,46 @@ function field(harness, id) {
   return input;
 }
 
+// 字段包装（桩的 [data-testid="value-field"]）：label / hint / invalid / 徽标都挂在里面。
+function valueField(harness, id) {
+  const node = harness.container.querySelector('[data-testid="value-field"][data-id="' + id + '"]');
+  assert.ok(node, `找不到字段 #${id} 的包装`);
+  return node;
+}
+
+function fieldLabelText(harness, id) {
+  const label = valueField(harness, id).querySelector("label");
+  return label ? label.textContent : null;
+}
+
+function hintText(harness, id) {
+  const hint = valueField(harness, id).querySelector('[data-testid="hint"]');
+  return hint ? hint.textContent : null;
+}
+
+function invalidIn(harness, id) {
+  return valueField(harness, id).querySelector('[data-testid="invalid"]');
+}
+
+function easingOverridden(harness, target) {
+  return valueField(harness, "dsh-webui-transition-" + target + "-easing").querySelector(
+    '[data-testid="overridden"]',
+  );
+}
+
+function presetButton(harness, target, key) {
+  const id = "dsh-webui-transition-" + target + "-easing-preset-" + key;
+  const button = harness.container.querySelector("#" + id);
+  assert.ok(button, `找不到预设按钮 #${id}`);
+  return button;
+}
+
+async function clickNode(node) {
+  await act(async () => {
+    node.click();
+  });
+}
+
 function openTarget(harness, target) {
   return harness.container.querySelector("#dsh-webui-transition-target-" + target);
 }
@@ -230,7 +287,7 @@ after(() => {
 });
 
 describe("createSettingsPage：结构", () => {
-  test("渲染回退方式与四个目标 tab（默认全局），三个字段默认为空串", async () => {
+  test("渲染回退方式与四个目标 tab（默认全局），四个字段默认为空串", async () => {
     const harness = createHarness();
     try {
       await renderPage(harness);
@@ -260,15 +317,61 @@ describe("createSettingsPage：结构", () => {
       assert.equal(panel.id, "dsh-webui-transition-panel-global");
       assert.equal(panel.getAttribute("aria-labelledby"), "dsh-webui-transition-target-global");
 
-      for (const param of ["durationMs", "scaleFrom", "opacityFrom"]) {
+      for (const param of ["durationMs", "scaleFrom", "opacityFrom", "easing"]) {
         const input = field(harness, "dsh-webui-transition-global-" + param);
         assert.equal(input.value, "", `${param} 默认应为自动（空串）`);
       }
       assert.equal(
         harness.container.querySelectorAll('[data-testid="value-field"]').length,
-        3,
-        "当前目标显示三个字段",
+        4,
+        "当前目标显示四个字段",
       );
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("缓动字段：id / label / hint / placeholder / 预设按钮符合契约", async () => {
+    const harness = createHarness();
+    try {
+      await renderPage(harness);
+      const EASING_ID = "dsh-webui-transition-global-easing";
+
+      // 字段顺序：动画时长 → 初始缩放 → 透明度起点 → 缓动曲线。
+      const fieldIds = [...harness.container.querySelectorAll('[data-testid="value-field"]')].map(
+        (node) => node.getAttribute("data-id"),
+      );
+      assert.deepEqual(fieldIds, [
+        "dsh-webui-transition-global-durationMs",
+        "dsh-webui-transition-global-scaleFrom",
+        "dsh-webui-transition-global-opacityFrom",
+        EASING_ID,
+      ]);
+
+      assert.equal(fieldLabelText(harness, EASING_ID), "easing");
+      assert.equal(hintText(harness, EASING_ID), "easingHostHint", "全局缓动提示读宿主 token");
+      assert.equal(field(harness, EASING_ID).getAttribute("placeholder"), "auto");
+      assert.equal(easingOverridden(harness, "global"), null, "默认自动，不显示徽标");
+
+      const presetIds = EASING_PRESETS.map(
+        (preset) => "dsh-webui-transition-global-easing-preset-" + preset.key,
+      );
+      assert.deepEqual(
+        [...harness.container.querySelectorAll('[id^="dsh-webui-transition-global-easing-preset-"]')].map(
+          (button) => button.id,
+        ),
+        presetIds,
+      );
+      for (const id of presetIds) {
+        const button = field(harness, id);
+        assert.equal(button.tagName, "BUTTON");
+        assert.equal(button.getAttribute("type"), "button");
+        assert.equal(
+          valueField(harness, EASING_ID).contains(button),
+          false,
+          "预设按钮是字段包装的兄弟节点",
+        );
+      }
     } finally {
       await unmount(harness);
     }
@@ -281,6 +384,7 @@ describe("createSettingsPage：结构", () => {
       const tabs = harness.container.querySelectorAll('[data-testid="segmented-tabs"] [role="tab"]');
       assert.equal(tabs[0].textContent, "targetGlobal");
       assert.equal(field(harness, "dsh-webui-transition-global-durationMs").value, "");
+      assert.equal(field(harness, "dsh-webui-transition-global-easing").value, "");
     } finally {
       await unmount(harness);
     }
@@ -479,6 +583,161 @@ describe("createSettingsPage：字段提交", () => {
         null,
         "重置后按钮消失",
       );
+    } finally {
+      await unmount(harness);
+    }
+  });
+});
+
+describe("createSettingsPage：缓动曲线", () => {
+  test("EASING_PRESETS 与冻结契约一致", () => {
+    assert.deepEqual(
+      EASING_PRESETS.map((preset) => ({ key: preset.key, value: preset.value })),
+      CONTRACT_PRESETS,
+      "预设 key 与曲线串是 §2.4 冻结值",
+    );
+  });
+
+  test("合法缓动失焦提交：写入全局 easing 并 emit", async () => {
+    const harness = createHarness();
+    try {
+      await renderPage(harness);
+      const input = field(harness, "dsh-webui-transition-global-easing");
+      await changeValue(input, EASING);
+      await blur(input);
+
+      assert.equal(harness.writes.length, 1);
+      assert.equal(harness.writes[0].easing, EASING);
+      assert.equal(harness.stored().easing, EASING);
+      assert.deepEqual(harness.emits[0], harness.writes[0], "提交后广播同一份设置");
+      assert.equal(field(harness, "dsh-webui-transition-global-easing").value, EASING);
+      assert.ok(easingOverridden(harness, "global"), "有值时显示「已自定义」徽标");
+      const reset = valueField(harness, "dsh-webui-transition-global-easing").querySelector(
+        '[data-testid="reset"]',
+      );
+      assert.ok(reset, "有值时显示「改为自动」按钮");
+      assert.equal(reset.textContent, "useAuto");
+      assert.equal(
+        hintText(harness, "dsh-webui-transition-global-easing"),
+        "easingHostHint",
+        "有值时仍显示 hint",
+      );
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("Enter 提交：分表面缓动写入对应 surfaces 组", async () => {
+    const harness = createHarness();
+    try {
+      await renderPage(harness);
+      await clickTarget(harness, "menu");
+      const input = field(harness, "dsh-webui-transition-menu-easing");
+      await changeValue(input, "ease-out");
+      await pressEnter(input);
+
+      assert.equal(harness.writes.length, 1);
+      assert.equal(harness.writes[0].surfaces.menu.easing, "ease-out");
+      assert.equal(harness.writes[0].easing, null, "全局缓动不受分表面提交影响");
+      assert.equal(field(harness, "dsh-webui-transition-menu-easing").value, "ease-out");
+      assert.ok(easingOverridden(harness, "menu"));
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("非法缓动：即时标红、失焦不写并回退已存值、提示消失", async () => {
+    const harness = createHarness({ easing: "ease-in" });
+    try {
+      await renderPage(harness);
+      const input = field(harness, "dsh-webui-transition-global-easing");
+      await changeValue(input, "banana");
+      assert.ok(invalidIn(harness, "dsh-webui-transition-global-easing"), "非法输入立即标红");
+
+      await blur(input);
+      assert.deepEqual(harness.writes, [], "非法值不得写入");
+      assert.deepEqual(harness.emits, [], "非法值不得广播");
+      assert.equal(field(harness, "dsh-webui-transition-global-easing").value, "ease-in");
+      assert.equal(
+        invalidIn(harness, "dsh-webui-transition-global-easing"),
+        null,
+        "回退后 invalid 提示消失",
+      );
+      assert.equal(hintText(harness, "dsh-webui-transition-global-easing"), "easingHostHint");
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("空串提交：已存缓动变 null（自动），徽标消失", async () => {
+    const harness = createHarness({ easing: EASING });
+    try {
+      await renderPage(harness);
+      assert.ok(easingOverridden(harness, "global"));
+
+      const input = field(harness, "dsh-webui-transition-global-easing");
+      await changeValue(input, "");
+      await blur(input);
+
+      assert.equal(harness.writes.length, 1);
+      assert.equal(harness.writes[0].easing, null);
+      assert.equal(harness.stored().easing, null);
+      assert.equal(field(harness, "dsh-webui-transition-global-easing").value, "");
+      assert.equal(easingOverridden(harness, "global"), null, "自动值不再显示徽标");
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("四个预设按钮逐一点击：写入对应曲线串并 emit", async () => {
+    const harness = createHarness();
+    try {
+      await renderPage(harness);
+      for (const preset of CONTRACT_PRESETS) {
+        const button = presetButton(harness, "global", preset.key);
+        assert.equal(
+          button.id,
+          "dsh-webui-transition-global-easing-preset-" + preset.key,
+          "预设按钮 id 带目标与 key",
+        );
+        await clickNode(button);
+
+        assert.equal(harness.writes.at(-1).easing, preset.value, `预设 ${preset.key} 写入对应曲线串`);
+        assert.equal(harness.emits.at(-1).easing, preset.value, `预设 ${preset.key} 广播`);
+        assert.equal(field(harness, "dsh-webui-transition-global-easing").value, preset.value);
+        assert.ok(easingOverridden(harness, "global"));
+      }
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("切换目标后缓动字段值与提示跟随各自设置", async () => {
+    const harness = createHarness({
+      easing: "ease-out",
+      surfaces: { menu: { easing: "steps(4, end)" } },
+    });
+    try {
+      await renderPage(harness);
+
+      const assertTarget = (target, expected, hintKey, overridden) => {
+        const id = "dsh-webui-transition-" + target + "-easing";
+        assert.equal(field(harness, id).value, expected, `${target} 缓动初值`);
+        assert.equal(hintText(harness, id), hintKey, `${target} 缓动提示`);
+        assert.equal(!!easingOverridden(harness, target), overridden, `${target} 徽标`);
+        for (const preset of EASING_PRESETS) presetButton(harness, target, preset.key);
+      };
+
+      assertTarget("global", "ease-out", "easingHostHint", true);
+      await clickTarget(harness, "menu");
+      assertTarget("menu", "steps(4, end)", "easingGlobalHint", true);
+      await clickTarget(harness, "dialog");
+      assertTarget("dialog", "", "easingGlobalHint", false);
+      await clickTarget(harness, "mask");
+      assertTarget("mask", "", "easingGlobalHint", false);
+
+      assert.deepEqual(harness.writes, [], "切换目标不应写设置");
+      assert.deepEqual(harness.emits, [], "切换目标不应广播设置");
     } finally {
       await unmount(harness);
     }

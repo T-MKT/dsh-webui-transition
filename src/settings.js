@@ -1,6 +1,6 @@
 /**
  * src/settings.js — 主包侧设置契约：localStorage 键 / 事件名 / 回退模式 /
- * 可调配动画参数（时长、初始缩放、透明度起点）/ 读写清洗。
+ * 可调配动画参数（时长、初始缩放、透明度起点、缓动曲线）/ 读写清洗。
  *
  * 唯一实现（v1.2.0 起设置页并入根包，不再有跨包副本）。
  *
@@ -10,7 +10,7 @@
  * 动画参数见 .agents/plan/v1.1.0/animation-params.md §2.4。
  */
 
-import { globalScope } from "./utils.js";
+import { globalScope, parseEasing } from "./utils.js";
 
 export const SETTINGS_KEY = "dsh.webui-transition.settings.v1";
 export const SETTINGS_EVENT = "dsh-webui-transition/settings";
@@ -31,23 +31,25 @@ export const DEFAULT_SETTINGS = Object.freeze({
   durationMs: null,
   scaleFrom: null,
   opacityFrom: null,
+  easing: null,
   surfaces: Object.freeze({
-    menu: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null }),
-    dialog: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null }),
-    mask: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null }),
+    menu: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null }),
+    dialog: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null }),
+    mask: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null }),
   }),
 });
 
 function defaults() {
   const surfaces = {};
   for (const key of SURFACE_SETTING_KEYS) {
-    surfaces[key] = { durationMs: null, scaleFrom: null, opacityFrom: null };
+    surfaces[key] = { durationMs: null, scaleFrom: null, opacityFrom: null, easing: null };
   }
   return {
     fallback: DEFAULT_SETTINGS.fallback,
     durationMs: null,
     scaleFrom: null,
     opacityFrom: null,
+    easing: null,
     surfaces: surfaces,
   };
 }
@@ -60,13 +62,14 @@ function normalizeNumber(value, range) {
   return Math.round(clamped * factor) / factor;
 }
 
-// 一组表面参数：非对象 → 三项全 null；逐字段清洗，未知字段丢弃。
+// 一组表面参数：非对象 → 四项全 null；逐字段清洗，未知字段丢弃。
 function normalizeSurfaceGroup(value) {
   const group = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   return {
     durationMs: normalizeNumber(group.durationMs, SETTINGS_RANGES.durationMs),
     scaleFrom: normalizeNumber(group.scaleFrom, SETTINGS_RANGES.scaleFrom),
     opacityFrom: normalizeNumber(group.opacityFrom, SETTINGS_RANGES.opacityFrom),
+    easing: parseEasing(group.easing, null),
   };
 }
 
@@ -96,6 +99,7 @@ export function normalizeSettings(value) {
     durationMs: normalizeNumber(source.durationMs, SETTINGS_RANGES.durationMs),
     scaleFrom: normalizeNumber(source.scaleFrom, SETTINGS_RANGES.scaleFrom),
     opacityFrom: normalizeNumber(source.opacityFrom, SETTINGS_RANGES.opacityFrom),
+    easing: parseEasing(source.easing, null),
     surfaces: surfaces,
   };
 }
