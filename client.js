@@ -334,10 +334,9 @@ function naturalBoxShadow(element, computedStyle = defaultComputedStyle) {
 }
 function fadeKeyframesFor(direction, opacity, opacityFrom = 0) {
   const value = Number.isFinite(opacity) ? opacity : 1;
+  if (direction === "out") return [{ opacity: value }, { opacity: 0 }];
   const ratio = Number.isFinite(opacityFrom) ? Math.min(1, Math.max(0, opacityFrom)) : 0;
-  const start = value * ratio;
-  if (direction === "out") return [{ opacity: value }, { opacity: start }];
-  return [{ opacity: start }, { opacity: value }];
+  return [{ opacity: value * ratio }, { opacity: value }];
 }
 function keyframesFor(kind, timing, independentTransforms, boxShadow = null, geometry = null) {
   const def = surfaceDefFor(kind);
@@ -371,7 +370,7 @@ function exitKeyframesFor(kind, timing, independentTransforms, boxShadow = null,
   }
   const values = geometryValuesFor(def, timing);
   const first = { opacity: 1 };
-  const last = { opacity: values.opacityFrom };
+  const last = { opacity: 0 };
   if (geometry) {
     if (independentTransforms) {
       const origin = originValue(geometry);
@@ -430,7 +429,7 @@ function animationSpecsFor(surface, kind, direction, independentTransforms, opti
   }
   if (children.length > 0 || pseudoGlass !== null) return specs;
   const from = out ? 1 : values.opacityFrom;
-  const to = out ? values.opacityFrom : 1;
+  const to = out ? 0 : 1;
   if (surfaceFrames.length === 0) {
     return [{ element: surface, keyframes: [{ opacity: from }, { opacity: to }] }];
   }
@@ -1982,8 +1981,8 @@ var zh = {
   scaleDefaultHint: "\u7559\u7A7A\u65F6\u4F7F\u7528\u5185\u7F6E\u9ED8\u8BA4\uFF08\u7EA6 0.98\uFF09\u3002",
   scaleGlobalHint: "\u7559\u7A7A\u65F6\u8DDF\u968F\u5168\u5C40\u7F29\u653E\u3002",
   scaleMaskHint: "\u906E\u7F69\u9ED8\u8BA4\u56FA\u5B9A\u4E3A 1\uFF08\u5168\u5C40\u7F29\u653E\u4E0D\u4F5C\u7528\u4E8E\u906E\u7F69\uFF09\uFF0C\u7559\u7A7A\u65F6\u8DDF\u968F\u9ED8\u8BA4\u3002",
-  opacityDefaultHint: "\u7559\u7A7A\u65F6\u4F7F\u7528\u5185\u7F6E\u9ED8\u8BA4 0\u3002",
-  opacityGlobalHint: "\u7559\u7A7A\u65F6\u8DDF\u968F\u5168\u5C40\u900F\u660E\u5EA6\u3002",
+  opacityDefaultHint: "\u7559\u7A7A\u65F6\u4F7F\u7528\u5185\u7F6E\u9ED8\u8BA4 0\uFF1B\u53EA\u5F71\u54CD\u5165\u573A\uFF0C\u5173\u95ED\u52A8\u753B\u59CB\u7EC8\u6DE1\u5230 0\u3002",
+  opacityGlobalHint: "\u7559\u7A7A\u65F6\u8DDF\u968F\u5168\u5C40\u900F\u660E\u5EA6\uFF1B\u53EA\u5F71\u54CD\u5165\u573A\uFF0C\u5173\u95ED\u52A8\u753B\u59CB\u7EC8\u6DE1\u5230 0\u3002",
   easingHostHint: "\u7559\u7A7A\u65F6\u8BFB\u53D6\u5BBF\u4E3B\u7F13\u52A8 token\uFF08--ds-ease-in-out\uFF09\uFF1B\u53EF\u586B linear\u3001ease-out\u3001cubic-bezier(.4, 0, .2, 1) \u7B49\u3002",
   easingGlobalHint: "\u7559\u7A7A\u65F6\u8DDF\u968F\u5168\u5C40\u7F13\u52A8\u66F2\u7EBF\u3002",
   easingPresetLinear: "\u7EBF\u6027",
@@ -2018,8 +2017,8 @@ var en = {
   scaleDefaultHint: "Leave empty to use the built-in default (about 0.98).",
   scaleGlobalHint: "Leave empty to follow the global scale.",
   scaleMaskHint: "Masks are fixed at 1 by default (the global scale does not apply to masks); leave empty to use that default.",
-  opacityDefaultHint: "Leave empty to use the built-in default of 0.",
-  opacityGlobalHint: "Leave empty to follow the global opacity.",
+  opacityDefaultHint: "Leave empty to use the built-in default of 0; entry only, closing always fades to 0.",
+  opacityGlobalHint: "Leave empty to follow the global opacity; entry only, closing always fades to 0.",
   easingHostHint: "Leave empty to read the host easing token (--ds-ease-in-out); accepts linear, ease-out, cubic-bezier(.4, 0, .2, 1), and more.",
   easingGlobalHint: "Leave empty to follow the global easing curve.",
   easingPresetLinear: "Linear",

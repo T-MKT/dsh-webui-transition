@@ -140,14 +140,14 @@ function naturalBoxShadow(element, computedStyle = defaultComputedStyle) {
   return trimmed;
 }
 
-// 淡入 / 淡出关键帧：'out' 从自然值到起点，其余从起点到自然值。
-// 起点是自然值的比例（opacityFrom ∈ [0,1]，缺省 0 = 从完全透明开始，与 v1.0.0 一致）。
+// 淡入 / 淡出关键帧：'in' 从起点到自然值，'out' 从自然值到 0。
+// 起点是自然值的比例（opacityFrom ∈ [0,1]，缺省 0 = 从完全透明开始，与 v1.0.0 一致），
+// 只作用于入场；退场终点恒为 0——停在 0.x 会留下半透明残影，用户无法得知该值还兼作终点。
 export function fadeKeyframesFor(direction, opacity, opacityFrom = 0) {
   const value = Number.isFinite(opacity) ? opacity : 1;
+  if (direction === "out") return [{ opacity: value }, { opacity: 0 }];
   const ratio = Number.isFinite(opacityFrom) ? Math.min(1, Math.max(0, opacityFrom)) : 0;
-  const start = value * ratio;
-  if (direction === "out") return [{ opacity: value }, { opacity: start }];
-  return [{ opacity: start }, { opacity: value }];
+  return [{ opacity: value * ratio }, { opacity: value }];
 }
 
 // 入场关键帧（§3.6 + v0.3.0 原点感知）：
@@ -181,7 +181,8 @@ export function keyframesFor(kind, timing, independentTransforms, boxShadow = nu
   return [first, last];
 }
 
-// 退场关键帧 = 入场镜像（splitFade 表面同样不含 opacity，末帧阴影回到 "none"）。
+// 退场关键帧 = 入场镜像（splitFade 表面同样不含 opacity，末帧阴影回到 "none"）；
+// 透明度终点恒为 0，不取 opacityFrom（见 fadeKeyframesFor）。
 export function exitKeyframesFor(kind, timing, independentTransforms, boxShadow = null, geometry = null) {
   const def = surfaceDefFor(kind);
   if (def.splitFade) {
@@ -190,7 +191,7 @@ export function exitKeyframesFor(kind, timing, independentTransforms, boxShadow 
 
   const values = geometryValuesFor(def, timing);
   const first = { opacity: 1 };
-  const last = { opacity: values.opacityFrom };
+  const last = { opacity: 0 };
   if (geometry) {
     if (independentTransforms) {
       const origin = originValue(geometry);
@@ -211,14 +212,14 @@ export function exitKeyframesFor(kind, timing, independentTransforms, boxShadow 
 
 // 把一个表面拆成若干条 WAAPI 动画规格（§3.6 + v0.2.0 伪元素玻璃 + v0.3.0 原点感知）：
 // - splitFade 表面：表面几何/阴影一条（geometry 非空时）+ 每个直接元素子级一条
-//   opacity（opacityFrom ↔ 自然值）；无直接元素子级时回退为「表面整体」（opacity
-//   opacityFrom ↔ 1 并入表面帧；无几何帧时单独 opacity 帧）。
+//   opacity（入场 opacityFrom → 自然值，退场自然值 → 0）；无直接元素子级时回退为
+//   「表面整体」（opacity 并入表面帧；无几何帧时单独 opacity 帧）。
 // - 伪元素玻璃表面（非 splitFade 且玻璃在 ::before/::after）：同 splitFade 的拆分，
 //   另加伪元素自身 opacity 规格（带 pseudoElement 字段，由 runtime 播放）。
 // - 非 splitFade 表面（玻璃在自身或不是玻璃）：仅表面整体一条。
 // 只有 animateShadow 为 true 的表面（或伪元素玻璃表面）且 geometry 非空时才读取并传入
 // naturalBoxShadow，使阴影与玻璃/内容同步淡入淡出，避免「先出现只有阴影的轮廓」。
-// options.timing（policy.timing 快照）提供时决定缩放/透明度起点，缺省回退 SURFACE_DEFS。
+// options.timing（policy.timing 快照）提供时决定缩放与入场透明度起点，缺省回退 SURFACE_DEFS。
 export function animationSpecsFor(surface, kind, direction, independentTransforms, options = {}) {
   if (!isElement(surface)) return [];
   const def = surfaceDefFor(kind);
@@ -270,9 +271,9 @@ export function animationSpecsFor(surface, kind, direction, independentTransform
   }
   if (children.length > 0 || pseudoGlass !== null) return specs;
 
-  // 无直接元素子级：没有可下沉的层级，淡入淡出回到表面自身。
+  // 无直接元素子级：没有可下沉的层级，淡入淡出回到表面自身（退场终点恒为 0）。
   const from = out ? 1 : values.opacityFrom;
-  const to = out ? values.opacityFrom : 1;
+  const to = out ? 0 : 1;
   if (surfaceFrames.length === 0) {
     return [{ element: surface, keyframes: [{ opacity: from }, { opacity: to }] }];
   }

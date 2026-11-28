@@ -48,7 +48,7 @@ The configuration form is embedded in the plugin manager: **Plugins (sidebar) �
 | Fallback when no anchor is found | `Fade only` / `Pointer origin` | `Fade only` | How a popup enters when its trigger cannot be inferred |
 | Duration | integer 0–1000 ms | Auto | Transition duration; `0` disables transitions for that surface group |
 | Initial scale | 0.5–1.0 (two decimals) | Auto | Start of the entry scale; `1` means no scaling |
-| Opacity start | 0–1.0 (two decimals) | Auto | Start of the entry opacity; `0` means fully transparent |
+| Opacity start | 0–1.0 (two decimals) | Auto | Start of the entry opacity; `0` means fully transparent. Closing always fades to `0` and ignores this value |
 | Easing curve | a CSS easing keyword / `cubic-bezier(...)` / `steps(...)` | Auto | Transition easing; empty reads the host `--ds-ease-in-out` |
 
 Animation parameters have two layers: **global** and **per surface group** (menus & lists / dialogs / masks; "menus & lists" covers both `role="menu"` and `role="listbox"`).

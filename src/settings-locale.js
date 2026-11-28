@@ -35,8 +35,8 @@ export const zh = {
   scaleDefaultHint: "留空时使用内置默认（约 0.98）。",
   scaleGlobalHint: "留空时跟随全局缩放。",
   scaleMaskHint: "遮罩默认固定为 1（全局缩放不作用于遮罩），留空时跟随默认。",
-  opacityDefaultHint: "留空时使用内置默认 0。",
-  opacityGlobalHint: "留空时跟随全局透明度。",
+  opacityDefaultHint: "留空时使用内置默认 0；只影响入场，关闭动画始终淡到 0。",
+  opacityGlobalHint: "留空时跟随全局透明度；只影响入场，关闭动画始终淡到 0。",
   easingHostHint:
     "留空时读取宿主缓动 token（--ds-ease-in-out）；可填 linear、ease-out、cubic-bezier(.4, 0, .2, 1) 等。",
   easingGlobalHint: "留空时跟随全局缓动曲线。",
@@ -75,8 +75,8 @@ export const en = {
   scaleGlobalHint: "Leave empty to follow the global scale.",
   scaleMaskHint:
     "Masks are fixed at 1 by default (the global scale does not apply to masks); leave empty to use that default.",
-  opacityDefaultHint: "Leave empty to use the built-in default of 0.",
-  opacityGlobalHint: "Leave empty to follow the global opacity.",
+  opacityDefaultHint: "Leave empty to use the built-in default of 0; entry only, closing always fades to 0.",
+  opacityGlobalHint: "Leave empty to follow the global opacity; entry only, closing always fades to 0.",
   easingHostHint:
     "Leave empty to read the host easing token (--ds-ease-in-out); accepts linear, ease-out, cubic-bezier(.4, 0, .2, 1), and more.",
   easingGlobalHint: "Leave empty to follow the global easing curve.",

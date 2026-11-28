@@ -829,7 +829,7 @@ describe("runtime：可调配动画参数透传", () => {
     }
   });
 
-  test("退场幽灵复用同一 timing：镜像缩放与透明度起点", async () => {
+  test("退场幽灵复用同一 timing：镜像缩放，透明度终点恒为 0", async () => {
     const harness = createHarness({
       origin: createFakeOrigin({ source: MENU_SOURCE }),
       settings: { durationMs: 300, scaleFrom: 0.9, opacityFrom: 0.3 },
@@ -860,7 +860,7 @@ describe("runtime：可调配动画参数透传", () => {
     const ghostChildren = elementChildren(ghost);
     const childCalls = animateCalls.filter((call) => ghostChildren.includes(call.element));
     for (const call of childCalls) {
-      assert.deepEqual(call.keyframes, [{ opacity: 1 }, { opacity: 0.3 }]);
+      assert.deepEqual(call.keyframes, [{ opacity: 1 }, { opacity: 0 }], "退场终点恒为 0");
     }
   });
 

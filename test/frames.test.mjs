@@ -448,10 +448,11 @@ test("animationSpecsFor：options.timing 覆盖 menu 缩放与子级透明度起
     { transformOrigin: "10px 0px", scale: "1" },
     { transformOrigin: "10px 0px", scale: "0.9" },
   ]);
-  assert.deepEqual(outSpecs[1].keyframes, [{ opacity: 1 }, { opacity: 0.3 }]);
+  // 退场透明度终点恒为 0，不取 opacityFrom。
+  assert.deepEqual(outSpecs[1].keyframes, [{ opacity: 1 }, { opacity: 0 }]);
 });
 
-test("animationSpecsFor：options.timing 覆盖 dialog 整体透明度起点", () => {
+test("animationSpecsFor：options.timing 覆盖 dialog 入场透明度起点，退场终点恒为 0", () => {
   const { overlay, panel } = buildSettingsOverlay();
   document.body.append(overlay);
 
@@ -474,7 +475,7 @@ test("animationSpecsFor：options.timing 覆盖 dialog 整体透明度起点", (
     animationSpecsFor(panel, "dialog", "out", true, {
       timing: { scaleFrom: 1, opacityFrom: 0.25 },
     }),
-    [{ element: panel, keyframes: [{ opacity: 1 }, { opacity: 0.25 }] }],
+    [{ element: panel, keyframes: [{ opacity: 1 }, { opacity: 0 }] }],
   );
 });
 
@@ -509,7 +510,8 @@ test("animationSpecsFor：无直接元素子级时表面透明度起点跟随 ti
   const outSpecs = animationSpecsFor(menu, "menu", "out", true, {
     timing: { scaleFrom: 0.98, opacityFrom: 0.4 },
   });
-  assert.deepEqual(outSpecs[0].keyframes, [{ opacity: 1 }, { opacity: 0.4 }]);
+  // 退场透明度终点恒为 0，不取 opacityFrom。
+  assert.deepEqual(outSpecs[0].keyframes, [{ opacity: 1 }, { opacity: 0 }]);
 });
 
 test("animationSpecsFor：timing 缺字段时逐项回退 SURFACE_DEFS", () => {
@@ -525,7 +527,8 @@ test("animationSpecsFor：timing 缺字段时逐项回退 SURFACE_DEFS", () => {
 
 test("fadeKeyframesFor：opacityFrom 作为自然值的比例（缺省 0）", () => {
   assert.deepEqual(fadeKeyframesFor("in", 1, 0.3), [{ opacity: 0.3 }, { opacity: 1 }]);
-  assert.deepEqual(fadeKeyframesFor("out", 1, 0.3), [{ opacity: 1 }, { opacity: 0.3 }]);
+  // 'out' 忽略起点比例：退场终点恒为 0。
+  assert.deepEqual(fadeKeyframesFor("out", 1, 0.3), [{ opacity: 1 }, { opacity: 0 }]);
   assert.deepEqual(fadeKeyframesFor("in", 0.5, 0.4), [{ opacity: 0.2 }, { opacity: 0.5 }]);
   assert.deepEqual(fadeKeyframesFor("in", 0.5), [{ opacity: 0 }, { opacity: 0.5 }]);
   // 非有限 / 越界的起点比例按 0 或 1 收敛。
