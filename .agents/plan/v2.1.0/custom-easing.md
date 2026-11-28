@@ -174,43 +174,43 @@ export function createSettingsPage({ readSettings, writeSettings, emit })   // �
 
 #### 3.1.1 settings.js 增加 easing 字段
 
-- [ ] `src/settings.js`：`DEFAULT_SETTINGS` 与 `defaults()` 的全局层和三组表面都加 `easing: null`；`normalizeSurfaceGroup` 与 `normalizeSettings` 用 `parseEasing(value, null)` 清洗（新增 `import { globalScope, parseEasing } from "./utils.js"`）。
-- [ ] `test/settings.test.mjs`：`fullDefaults()` / `full()` 补 `easing`；新增用例——默认形状含 `easing: null`（全局与三组）；合法值保留（`ease-out`、`cubic-bezier(.22, 1, .36, 1)`、`steps(4, end)`）；归一化（`"  EASE-OUT  "` → `"ease-out"`）；非法值 → `null`（`"banana"`、`""`、`"   "`、`123`、`null`、`{}`、`"cubic-bezier(1,2)"`）；逐字段隔离（全局 `easing` 非法不影响 `durationMs` 合法值）；分表面 `easing` 存盘与未知 surface key 丢弃；canonical JSON 含 `easing`。
+- [x] `src/settings.js`：`DEFAULT_SETTINGS` 与 `defaults()` 的全局层和三组表面都加 `easing: null`；`normalizeSurfaceGroup` 与 `normalizeSettings` 用 `parseEasing(value, null)` 清洗（新增 `import { globalScope, parseEasing } from "./utils.js"`）。
+- [x] `test/settings.test.mjs`：`fullDefaults()` / `full()` 补 `easing`；新增用例——默认形状含 `easing: null`（全局与三组）；合法值保留（`ease-out`、`cubic-bezier(.22, 1, .36, 1)`、`steps(4, end)`）；归一化（`"  EASE-OUT  "` → `"ease-out"`）；非法值 → `null`（`"banana"`、`""`、`"   "`、`123`、`null`、`{}`、`"cubic-bezier(1,2)"`）；逐字段隔离（全局 `easing` 非法不影响 `durationMs` 合法值）；分表面 `easing` 存盘与未知 surface key 丢弃；canonical JSON 含 `easing`。
 - **完成判据**：`node --test test/settings.test.mjs` 通过。
 
 ### 3.2 生效链路（线性主干）
 
 #### 3.2.1 policy.timing 接入缓动优先级
 
-- [ ] `src/defs.js`：删除 `DIALOG_EASING` 导出与 `SURFACE_DEFS` 四个表面的 `easing` 字段；`DEFAULT_EASING` / `TOKEN_FALLBACK.easing` 保留。
-- [ ] `src/policy.js`：`timing(kind)` 按 §2.4 算出 `easing`（分表面 → 全局 → `tokens()`），删掉 `def.easing` 分支；其余字段与 reduced-motion 逻辑不动。
-- [ ] `test/policy.test.mjs`：改写 easing 用例——无设置时 `menu` / `listbox` / `dialog` / `mask` 都等于宿主 token（**删除原「dialog 专用缓动」用例**）；非法 token 时四个 kind 都回退 `DEFAULT_EASING`；全局 `easing` 生效（含对话框）；分表面优先（单独设置 dialog 后不被全局覆盖）；`menu` 组同时作用于 `listbox`；reduced-motion 只把 `durationMs` 归零、`easing` 不变。
+- [x] `src/defs.js`：删除 `DIALOG_EASING` 导出与 `SURFACE_DEFS` 四个表面的 `easing` 字段；`DEFAULT_EASING` / `TOKEN_FALLBACK.easing` 保留。
+- [x] `src/policy.js`：`timing(kind)` 按 §2.4 算出 `easing`（分表面 → 全局 → `tokens()`），删掉 `def.easing` 分支；其余字段与 reduced-motion 逻辑不动。
+- [x] `test/policy.test.mjs`：改写 easing 用例——无设置时 `menu` / `listbox` / `dialog` / `mask` 都等于宿主 token（**删除原「dialog 专用缓动」用例**）；非法 token 时四个 kind 都回退 `DEFAULT_EASING`；全局 `easing` 生效（含对话框）；分表面优先（单独设置 dialog 后不被全局覆盖）；`menu` 组同时作用于 `listbox`；reduced-motion 只把 `durationMs` 归零、`easing` 不变。
 - **完成判据**：`node --test test/policy.test.mjs` 通过。
 
 ### 3.3 设置页与测试（节点内并行，依赖 §2.4 契约与 §2.5 UI 契约）
 
 #### 3.3.1 UI、页面测试、产物测试三路并行
 
-- [ ] **Agent A**：`src/settings-page.js` — 按 §2.5 加缓动文本字段（复用 `SettingsValueField`）、四个预设按钮（`Button`）、提交/校验/重置分支，导出 `EASING_PRESETS`；`src/settings-locale.js` — 补 8 个 key 的中英文案。（依赖：§2.4 冻结契约、§2.5 UI 契约）
-- [ ] **Agent B**：`test/settings-page.test.mjs` — primitives 桩补 `Button`（透传 `onClick` 与 children）；覆盖缓动字段渲染（id / label / hint / placeholder / overridden）、合法提交写入并广播、非法输入标红且不写、失焦回退、空串变自动、四个预设逐一点击写入对应串、目标切换后字段值跟随。（依赖：§2.5 UI 契约与 locale key 集合）
-- [ ] **Agent C**：`test/bundle.test.mjs` — `LOCALE_KEYS` 追加 8 个 key、`PRIMITIVES_STUB` 补 `Button`。（依赖：§2.5 locale key 集合）
+- [x] **Agent A**：`src/settings-page.js` — 按 §2.5 加缓动文本字段（复用 `SettingsValueField`）、四个预设按钮（`Button`）、提交/校验/重置分支，导出 `EASING_PRESETS`；`src/settings-locale.js` — 补 8 个 key 的中英文案。（依赖：§2.4 冻结契约、§2.5 UI 契约）
+- [x] **Agent B**：`test/settings-page.test.mjs` — primitives 桩补 `Button`（透传 `onClick` 与 children）；覆盖缓动字段渲染（id / label / hint / placeholder / overridden）、合法提交写入并广播、非法输入标红且不写、失焦回退、空串变自动、四个预设逐一点击写入对应串、目标切换后字段值跟随。（依赖：§2.5 UI 契约与 locale key 集合）
+- [x] **Agent C**：`test/bundle.test.mjs` — `LOCALE_KEYS` 追加 8 个 key、`PRIMITIVES_STUB` 补 `Button`。（依赖：§2.5 locale key 集合）
 - **完成判据**：三路收敛后 `pnpm build && node --test test/settings-page.test.mjs test/bundle.test.mjs` 通过。
 
 ### 3.4 文档、版本、构建与全量验证（线性主干）
 
 #### 3.4.1 文档 + 版本 + 构建 + 全量验证
 
-- [ ] `README.md` / `README.en.md`：设置表增「缓动曲线」一行（取值：关键字 / `cubic-bezier` / `steps`，默认自动）；第 36 行改为「时长优先读宿主 token…缓动可在设置页覆盖」；特性段加 v2.1.0 一条并写明**对话框不再有专属曲线**（默认曲线由强调曲线变为宿主 token 曲线）这个可见变化；优先级一段说明四个目标一视同仁。
-- [ ] `locale/{zh,en}.json`：清单描述补「缓动曲线可配」。
-- [ ] `AGENTS.md`：项目地图中 `defs.js`（去 `DIALOG_EASING`）、`settings.js`（三参数 → 四参数）、`policy.js`（收口含缓动）、`settings-page.js`（字段与预设）的职责描述；plan 目录列表补 `v2.1.0`。
-- [ ] `package.json`：`version` → `2.1.0`，`description` 补缓动可配。
-- [ ] `pnpm build` 重新生成 `client.js`；逐条确认产物差异只有预期内容（新增缓动字段、预设、文案）。
+- [x] `README.md` / `README.en.md`：设置表增「缓动曲线」一行（取值：关键字 / `cubic-bezier` / `steps`，默认自动）；第 36 行改为「时长优先读宿主 token…缓动可在设置页覆盖」；特性段加 v2.1.0 一条并写明**对话框不再有专属曲线**（默认曲线由强调曲线变为宿主 token 曲线）这个可见变化；优先级一段说明四个目标一视同仁。
+- [x] `locale/{zh,en}.json`：清单描述补「缓动曲线可配」。
+- [x] `AGENTS.md`：项目地图中 `defs.js`（去 `DIALOG_EASING`）、`settings.js`（三参数 → 四参数）、`policy.js`（收口含缓动）、`settings-page.js`（字段与预设）的职责描述；plan 目录列表补 `v2.1.0`。
+- [x] `package.json`：`version` → `2.1.0`，`description` 补缓动可配。
+- [x] `pnpm build` 重新生成 `client.js`；逐条确认产物差异只有预期内容（新增缓动字段、预设、文案）。
 - **完成判据**：`pnpm test` 全绿；`git status` 的改动文件 = §2.1 所列文件，无其它改动。
 
 ### 3.5 提交（线性主干）
 
 #### 3.5.1 两次提交
 
-- [ ] 实现提交：`git add` §3.4 验证过的源码、测试、文档、`locale/*.json`、`client.js`（plan 文档已在 §3.0 单独提交，不混入）；提交信息 body 注明完成 `plan: v2.1.0/custom-easing.md §3.1–3.4`；不 push。
-- [ ] 版本提交：单独 `chore(release): 2.1.0`（与 v2.0.0 的做法一致），只含 `package.json`（与 `pnpm-lock.yaml`，若 install 改动了它）。
+- [x] 实现提交：`git add` §3.4 验证过的源码、测试、文档、`locale/*.json`、`client.js`（plan 文档已在 §3.0 单独提交，不混入）；提交信息 body 注明完成 `plan: v2.1.0/custom-easing.md §3.1–3.4`；不 push。
+- [x] 版本提交：单独 `chore(release): 2.1.0`（与 v2.0.0 的做法一致），只含 `package.json`（与 `pnpm-lock.yaml`，若 install 改动了它）。
 - **完成判据**：`git log -2 --stat` 显示两次提交，文件清单与预期一致。
