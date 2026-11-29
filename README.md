@@ -146,7 +146,7 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 - `marker.js`（表面级中心原点标记契约与中心几何）
 - `frames.js`（纯关键帧函数，含原点感知几何、伪元素玻璃拆分与 timing 覆盖）
 - `runtime.js`（观察、批量、入场与退场幽灵）
-`browser.js`（唯一入口：运行时 + 配置页注册 + 打标）。入口经 esbuild 打成 cjs，再包进 `__ModuleLoader__.load({ id, factory })`，产出根目录的 classic script `client.js`。
+- `browser.js`（唯一入口：运行时 + 配置页注册 + 打标）。入口经 esbuild 打成 cjs，再包进 `__ModuleLoader__.load({ id, factory })`，产出根目录的 classic script `client.js`。
 
 `client.js` 是构建产物，由 `pnpm build` 生成，**不要手改**；改实现请改 `src/` 后重新构建。
 
