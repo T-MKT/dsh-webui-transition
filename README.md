@@ -10,7 +10,11 @@
 
 </div>
 
-为 DSH（DeepSeek Harness）Web GUI 补上两处开合过渡动画的第三方客户端插件：各级下拉菜单与设置面板。它是一个 dsh bundle，纯浏览器半区运行，不修改 dsh 源码、无第三方运行时依赖。
+<div align="center">
+为 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> Web GUI 各级下拉菜单与设置面板补上两处开合过渡动画。
+</div>
+
+---
 
 v0.3.0 起动画改为**原点感知**（origin-aware）：能推断触发元素时，以**触发元素离弹层最近的边/点**为 `transform-origin` 缩放；退场复用入场缓存的 origin。猜不到触发源时按设置回退：**仅淡入**（默认）或**点击原点**。
 
@@ -30,7 +34,7 @@ v2.1.0 起动画**缓动曲线**可调配（全局默认 + 按表面组覆盖，
 | --- | --- | --- | --- |
 | 各级下拉菜单（含设置内的模型菜单等） | `role="menu"` | 以触发源最近边/点为原点缩放（`.98`）+ 淡入，默认约 150ms，可配 | 复用入场 origin，镜像退场 |
 | 设置面板 | `role="dialog"` + `data-dsh-transition-origin="center"`（由本插件打标） | 以面板正中心为原点缩放（`.98`）+ 淡入（默认约 220ms，可配），不依赖触发源、始终生效 | 镜像退场 |
-| 其它 `role="dialog"` 弹出面板（如 Agent Team 看板、上下文用量面板） | `role="dialog"`（可带遮罩 mask） | mask 淡入（默认约 180ms，可配）；面板以触发源为原点缩放（`.98`）+ 淡入（默认约 220ms，可配） | 镜像退场 |
+| 其它 `role="dialog"` 弹出面板（如上下文用量面板） | `role="dialog"`（可带遮罩 mask） | mask 淡入（默认约 180ms，可配）；面板以触发源为原点缩放（`.98`）+ 淡入（默认约 220ms，可配） | 镜像退场 |
 
 - **原点感知**：触发源按优先级推断——DOM 邻接（子菜单 / 非 portal wrapper）→ `aria-controls` → `[aria-expanded="true"][aria-haspopup]`（24px 邻接闸门 + 1400px 距离上限）→ 最近指针目标（2.5s 内）→ 键盘焦点。推断不到时按设置回退。
 - **表面级原点标记**：表面所属插件可在表面元素上打 `data-dsh-transition-origin="center"`，动画逻辑对该表面**无条件**以自身正中心为 `transform-origin`，跳过触发源推断与回退。当前由本插件给设置面板打该标记（标记由插件自己打；动画逻辑不识别 `data-shortcut-modal`、`aria-modal` 等宿主属性）。
@@ -41,7 +45,7 @@ v2.1.0 起动画**缓动曲线**可调配（全局默认 + 按表面组覆盖，
 
 ## 设置
 
-配置表单内嵌在插件管理：**插件管理（侧栏 Plugins）→ Web UI 过渡动画 → 详情页**，位于描述与行列表之间。设置项分「无锚点回退方式」与「动画参数」两组：
+配置表单内嵌在插件管理：**插件管理（侧栏 Plugins）→ Web UI 过渡动画 → 详情页**，位于插件描述下方。
 
 | 设置 | 取值 | 默认 | 含义 |
 | --- | --- | --- | --- |
@@ -78,7 +82,7 @@ v2.1.0 起动画**缓动曲线**可调配（全局默认 + 按表面组覆盖，
 
 - 同标签页即时生效走 Cordis 事件；跨标签页用 `storage` 事件兜底；设置修改无需重启。
 - **从未保存过设置时，插件以默认自动参数正常运行**；配置表单只是可选的 UI 入口。
-- 浏览器「清除浏览数据 / 站点数据」、无痕关闭、换 origin（端口/host 变化）、换浏览器/profile 都会清掉该设置；后果只是回退默认自动参数，插件仍工作。
+- 浏览器“清除浏览数据 / 站点数据”、无痕关闭、换 origin（端口/host 变化）、换浏览器/profile 都会清掉该设置；后果只是回退默认自动参数，插件仍工作。
 - 旧版本插件（v1.0.0 及更早）写回设置时会丢掉新字段；这是已知且接受的降级行为（key 仍为 `…v1`，不做迁移）。
 
 ## 安装
@@ -86,7 +90,11 @@ v2.1.0 起动画**缓动曲线**可调配（全局默认 + 按表面组覆盖，
 本仓库形态为 dsh bundle：根包 `package.json` 声明 `dsh.bundle.patch`（Loader 插入一行插件）与 `dsh.client`（浏览器半区，指向构建产物 `client.js`，classic script）。仓库为单包，无 workspace 依赖。
 兼容 dsh `0.2.3-alpha.1` 及以上版本。
 
-**通过 npm 安装（推荐）**：
+### 通过 npm 安装
+
+可以直接在 DSH 的插件添加页输入 `@tak1208/dsh-webui-transition` 以安装。
+
+也可在 DSH 的命令行添加：
 
 ```bash
 dsh plugin --profile web add @tak1208/dsh-webui-transition
@@ -95,7 +103,9 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 
 卸载：`dsh plugin --profile web remove @tak1208/dsh-webui-transition`。
 
-**从源码安装（开发期）**：本仓库是单包（无 workspace 依赖），可直接把仓库绝对路径装进 profile：
+### 从源码安装（开发期）
+
+本仓库是单包（无 workspace 依赖），可直接把仓库绝对路径装进 profile：
 
 1. 先 `pnpm install && pnpm build` 生成 `client.js`；
 2. `dsh plugin --profile web add link:/path/to/dsh-webui-transition`；
@@ -119,13 +129,13 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 
 ## 已知边界
 
-- 只做两类语义表面：各级下拉菜单与 `role="dialog"` 面板（设置面板、Agent Team 看板等）。不做设置面板内 tab 切换、开关与指示条，不做菜单翻页。
+- 只做两类语义表面：各级下拉菜单与 `role="dialog"` 面板（设置面板等）。不做设置面板内 tab 切换、开关与指示条，不做菜单翻页。
 - 不做平台原生方案（CSS Anchor Positioning / View Transitions / clip-path 全 rect morph）、不做 FLIP、不处理 iframe / Shadow DOM 内的表面。
 - 除插件详情页配置表单（`plugins.bundle.config`）外，不注册其它 slot；动画部分纯观察 + WAAPI。
 - 覆盖范围依赖宿主语义 DOM（`role="menu"`、`role="dialog"` + `[data-shortcut-modal="settings"]`）；宿主改动语义结构会影响覆盖面。
 - 触发源推断是启发式的：保留 2.5s 新鲜度、24px 邻接闸门与 1400px 距离上限；无法确认时宁可走回退，不猜。
 - 玻璃表面的 `backdrop-filter`（如菜单的 `.material` 层）在过渡期间保持模糊：菜单的淡入淡出下沉到直接子级、退场幽灵不再剥离 `backdrop-filter`，因此入场/退场动画全程都在采样页面背景。
-- 玻璃层在 `::before` / `::after` 伪元素上的表面（当前宿主里是 Agent Team 看板）：插件改为动画伪元素自身的 opacity、表面只做缩放与阴影，因此动画期间模糊保持；浏览器不支持 WAAPI `pseudoElement` 选项时（Chrome/Edge 之外的旧实现），该玻璃层不参与淡入淡出，但模糊仍全程有效。玻璃层在元素自身上的面板（如上下文用量面板）维持原有的整体淡入。
+- 玻璃层在 `::before` / `::after` 伪元素上的表面：插件改为动画伪元素自身的 opacity、表面只做缩放与阴影，因此动画期间模糊保持；浏览器不支持 WAAPI `pseudoElement` 选项时（Chrome/Edge 之外的旧实现），该玻璃层不参与淡入淡出，但模糊仍全程有效。玻璃层在元素自身上的面板（如上下文用量面板）维持原有的整体淡入。
 - 菜单容器的 `box-shadow`（宿主 elevation 阴影）随动画同步淡入/淡出，不会先出现「只有阴影的轮廓」，也不会在内容淡完后残留阴影。
 - 菜单的直接子元素若自带宿主 CSS animation，插件会短暂覆盖其 `opacity`（动画结束即释放填充态）；只影响宿主在子元素上已有 `opacity` 动画的极端情况。
 

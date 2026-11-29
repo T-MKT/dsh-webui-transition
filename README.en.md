@@ -10,7 +10,11 @@
 
 </div>
 
-A third-party client plugin that adds open/close transitions to two places in the DSH (DeepSeek Harness) Web GUI: dropdown menus and the settings panel. It ships as a dsh bundle, runs entirely in the browser half, does not modify dsh source code, and has no third-party runtime dependencies.
+<div align="center">
+Adds open/close transitions to the dropdown menus and the settings panel of the <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> Web GUI.
+</div>
+
+---
 
 Since v0.3.0 the animation is **origin-aware**: when the trigger element can be inferred, the popup scales from the **trigger's nearest edge/point** as `transform-origin`; the exit reuses the origin cached on entry. When no trigger can be inferred, the configured fallback applies: **fade only** (default) or **pointer origin**.
 
@@ -30,7 +34,7 @@ It only takes over the two surfaces the host does not animate, covering both ent
 | --- | --- | --- | --- |
 | Dropdown menus (including the model menu inside Settings) | `role="menu"` | Scales from the trigger's nearest edge/point (`.98`) + fades in, about 150ms by default, configurable | Reuses the entry origin, mirrored |
 | Settings panel | `role="dialog"` + `data-dsh-transition-origin="center"` (marked by this plugin) | Scales from the panel's own center (`.98`) + fades in (about 220ms by default, configurable), independent of any trigger, always applied | Mirrored |
-| Other `role="dialog"` popover panels (such as the Agent Team board and the context usage panel) | `role="dialog"` (optionally with a mask) | Mask fades in (about 180ms by default, configurable); panel scales from the trigger (`.98`) + fades in (about 220ms by default, configurable) | Mirrored |
+| Other `role="dialog"` popover panels (such as the context usage panel) | `role="dialog"` (optionally with a mask) | Mask fades in (about 180ms by default, configurable); panel scales from the trigger (`.98`) + fades in (about 220ms by default, configurable) | Mirrored |
 
 - **Origin-aware**: the trigger is inferred in priority order — DOM adjacency (submenu / non-portal wrapper) → `aria-controls` → `[aria-expanded="true"][aria-haspopup]` (24px adjacency gate + 1400px distance cap) → most recent pointer target (within 2.5s) → keyboard focus. When nothing can be inferred, the configured fallback applies.
 - **Surface-level origin marker**: a plugin that owns a surface may set `data-dsh-transition-origin="center"` on it; the animation code then **unconditionally** uses the surface's own center as `transform-origin`, skipping trigger inference and the fallback. Currently this plugin marks the settings panel (the marker belongs to the owning plugin; the animation code recognises no host attributes such as `data-shortcut-modal` or `aria-modal`).
@@ -41,7 +45,7 @@ It only takes over the two surfaces the host does not animate, covering both ent
 
 ## Settings
 
-The configuration form is embedded in the plugin manager: **Plugins (sidebar) → Web UI transitions → detail page**, between the description and the row list. It has two groups — fallback when no anchor is found and animation parameters:
+The configuration form is embedded in the plugin manager: **Plugins (sidebar) → Web UI transitions → detail page**, below the plugin description.
 
 | Setting | Values | Default | Meaning |
 | --- | --- | --- | --- |
@@ -86,7 +90,11 @@ Animation parameters have two layers: **global** and **per surface group** (menu
 This repository is a dsh bundle: the root `package.json` declares `dsh.bundle.patch` (the Loader inserts one plugin row) and `dsh.client` (browser half, pointing at the build artifact `client.js`, classic script). The repository is a single package with no workspace dependency.
 Compatible with dsh `0.2.3-alpha.1` and above.
 
-**Install from npm (recommended)**:
+### Install from npm
+
+You can install it by entering `@tak1208/dsh-webui-transition` in DSH's plugin add page.
+
+Or add it from the DSH command line:
 
 ```bash
 dsh plugin --profile web add @tak1208/dsh-webui-transition
@@ -95,7 +103,9 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 
 Uninstall: `dsh plugin --profile web remove @tak1208/dsh-webui-transition`.
 
-**Install from source (during development)**: this repository is a single package (with no workspace dependency), so the repository's absolute path can be installed into a profile directly:
+### Install from source (during development)
+
+This repository is a single package (with no workspace dependency), so the repository's absolute path can be installed into a profile directly:
 
 1. Run `pnpm install && pnpm build` to generate `client.js`;
 2. `dsh plugin --profile web add link:/path/to/dsh-webui-transition`;
@@ -119,13 +129,13 @@ When the system "Reduce motion" setting is on (`prefers-reduced-motion: reduce`)
 
 ## Known Limitations
 
-- Only two semantic surface types: dropdown menus and `role="dialog"` panels (the settings panel, the Agent Team board, and so on). No tab switching, toggles, or indicator bars inside Settings, and no menu pagination.
+- Only two semantic surface types: dropdown menus and `role="dialog"` panels (the settings panel and so on). No tab switching, toggles, or indicator bars inside Settings, and no menu pagination.
 - No platform-native approach (CSS Anchor Positioning / View Transitions / full-rect clip-path morph), no FLIP, and no surfaces inside iframes or Shadow DOM.
 - Apart from the plugin detail page's configuration form (`plugins.bundle.config`), it registers no other slots; the animation side is observation + WAAPI only.
 - Coverage depends on the host's semantic DOM (`role="menu"`, `role="dialog"` + `[data-shortcut-modal="settings"]`); changes to that structure affect coverage.
 - Trigger inference is heuristic: it keeps a 2.5s freshness window, a 24px adjacency gate, and a 1400px distance cap; when it cannot be sure it prefers the fallback over guessing.
 - A glass surface's `backdrop-filter` (such as the menu's `.material` layer) stays blurred throughout the transition: the menu's fade is applied to its direct children and exit ghosts no longer strip `backdrop-filter`, so the page backdrop is sampled for the whole enter/exit animation.
-- When the glass layer lives on a `::before` / `::after` pseudo-element (the Agent Team board in the current host), the plugin animates the pseudo-element's own opacity and keeps only scaling and shadow on the surface, so the blur holds during the animation; where WAAPI's `pseudoElement` option is unsupported (older non-Chromium implementations) that glass layer does not fade, but the blur still holds for the whole transition. Panels whose glass sits on the element itself (such as the context usage panel) keep their existing whole-surface fade.
+- When the glass layer lives on a `::before` / `::after` pseudo-element, the plugin animates the pseudo-element's own opacity and keeps only scaling and shadow on the surface, so the blur holds during the animation; where WAAPI's `pseudoElement` option is unsupported (older non-Chromium implementations) that glass layer does not fade, but the blur still holds for the whole transition. Panels whose glass sits on the element itself (such as the context usage panel) keep their existing whole-surface fade.
 - The menu container's `box-shadow` (the host elevation shadow) fades in/out together with the animation, so there is no "outline-only" frame at the start and no shadow left behind once the content has faded out.
 - If a direct child of the menu carries its own host CSS animation, the plugin briefly overrides its `opacity` (the fill is released when the animation settles); this only affects the edge case where the host animates a child's `opacity`.
 
