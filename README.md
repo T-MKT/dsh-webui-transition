@@ -10,7 +10,11 @@
 
 </div>
 
-为 DSH（DeepSeek Harness）Web GUI 补上两处开合过渡动画的第三方客户端插件：各级下拉菜单与设置面板。它是一个 dsh bundle，纯浏览器半区运行，不修改 dsh 源码、无第三方运行时依赖。
+<div align="center">
+为 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> Web GUI 各级下拉菜单与设置面板补上两处开合过渡动画。
+</div>
+
+---
 
 v0.3.0 起动画改为**原点感知**（origin-aware）：能推断触发元素时，以**触发元素离弹层最近的边/点**为 `transform-origin` 缩放；退场复用入场缓存的 origin。猜不到触发源时按设置回退：**仅淡入**（默认）或**点击原点**。
 
@@ -18,7 +22,11 @@ v1.0.0 起设置面板改为**正中心缩放**：面板以自身正中心为 `t
 
 v1.1.0 起动画**时长、初始缩放、透明度起点**均可调配（全局默认 + 按表面组覆盖，修改即时生效）。
 
-v2.0.0 起设置表单内嵌在**插件管理**：打开左侧栏“插件”页 → `@tak1208/dsh-webui-transition` 详情页即可配置。
+v2.0.0 起设置表单内嵌在**插件管理**：打开左侧栏“插件”页 → 点击列表中的 **Web UI 过渡动画** 进入详情页即可配置。
+
+v2.1.0 起动画**缓动曲线**可调配（全局默认 + 按表面组覆盖，预设按钮 + 自定义 CSS 缓动）；四个语义面一视同仁，对话框不再有专属曲线。
+
+v2.1.0 起**菜单与列表**的开合可叠加**模糊**：设置 0–40 像素的模糊半径后，入场从该半径过渡到清晰、退场从清晰过渡到该半径；未设置或为 `0` 时不产生任何模糊帧，视觉与之前完全一致。模糊只作用于菜单与列表，对话框与遮罩没有该字段、也没有全局模糊层。
 
 ## 效果范围
 
@@ -28,32 +36,35 @@ v2.0.0 起设置表单内嵌在**插件管理**：打开左侧栏“插件”页
 | --- | --- | --- | --- |
 | 各级下拉菜单（含设置内的模型菜单等） | `role="menu"` | 以触发源最近边/点为原点缩放（`.98`）+ 淡入，默认约 150ms，可配 | 复用入场 origin，镜像退场 |
 | 设置面板 | `role="dialog"` + `data-dsh-transition-origin="center"`（由本插件打标） | 以面板正中心为原点缩放（`.98`）+ 淡入（默认约 220ms，可配），不依赖触发源、始终生效 | 镜像退场 |
-| 其它 `role="dialog"` 弹出面板（如 Agent Team 看板、上下文用量面板） | `role="dialog"`（可带遮罩 mask） | mask 淡入（默认约 180ms，可配）；面板以触发源为原点缩放（`.98`）+ 淡入（默认约 220ms，可配） | 镜像退场 |
+| 其它 `role="dialog"` 弹出面板（如上下文用量面板） | `role="dialog"`（可带遮罩 mask） | mask 淡入（默认约 180ms，可配）；面板以触发源为原点缩放（`.98`）+ 淡入（默认约 220ms，可配） | 镜像退场 |
 
 - **原点感知**：触发源按优先级推断——DOM 邻接（子菜单 / 非 portal wrapper）→ `aria-controls` → `[aria-expanded="true"][aria-haspopup]`（24px 邻接闸门 + 1400px 距离上限）→ 最近指针目标（2.5s 内）→ 键盘焦点。推断不到时按设置回退。
 - **表面级原点标记**：表面所属插件可在表面元素上打 `data-dsh-transition-origin="center"`，动画逻辑对该表面**无条件**以自身正中心为 `transform-origin`，跳过触发源推断与回退。当前由本插件给设置面板打该标记（标记由插件自己打；动画逻辑不识别 `data-shortcut-modal`、`aria-modal` 等宿主属性）。
 - **回退模式**：`仅淡入`（默认，不做任何几何动画）或 `点击原点`（以最近一次指针位置为缩放原点）；两者都取不到时仍退化为仅淡入。
-- 时长与缓动优先读宿主 token（`--ds-transition-duration`、`--ds-transition-duration-fast`、`--ds-ease-in-out`），并做区间 clamp；缺省值即上表。动画参数可在设置页覆盖（见下节）。
+- 时长优先读宿主 token（`--ds-transition-duration`、`--ds-transition-duration-fast`）并做区间 clamp；缓动缺省读 `--ds-ease-in-out`。这些默认值都可在设置页覆盖（见下节）。
 - 关闭时宿主会把节点瞬时卸载，因此退场使用「幽灵副本」：克隆一份 `inert` 的副本插回原位，播完即删，不拦截交互、也不进入无障碍树。
 - 每个元素同帧只播一次入场，避免重复触发。
 
 ## 设置
 
-配置表单内嵌在插件管理：**插件管理（侧栏 Plugins）→ `@tak1208/dsh-webui-transition` → 详情页**，位于描述与行列表之间。设置项分「无锚点回退方式」与「动画参数」两组：
+配置表单内嵌在插件管理：**插件管理（侧栏 Plugins）→ Web UI 过渡动画 → 详情页**，位于插件描述下方。
 
 | 设置 | 取值 | 默认 | 含义 |
 | --- | --- | --- | --- |
 | 无锚点回退方式 | `仅淡入` / `点击原点` | `仅淡入` | 推断不到触发元素时，弹层如何入场 |
 | 动画时长 | 0–1000 毫秒整数 | 自动 | 过渡时长；`0` 表示关闭该表面组的过渡动画 |
 | 初始缩放 | 0.5–1.0（两位小数） | 自动 | 入场缩放的起点；`1` 表示不做缩放 |
-| 透明度起点 | 0–1.0（两位小数） | 自动 | 入场透明度的起点；`0` 表示从完全透明开始 |
+| 透明度起点 | 0–1.0（两位小数） | 自动 | 入场透明度的起点；`0` 表示从完全透明开始。退场始终淡到 `0`，不受该值影响 |
+| 模糊半径 | 0–40 像素整数 | 自动 | 菜单与列表开合时的模糊半径；`0` 或自动表示不模糊，入场从模糊过渡到清晰、退场反之。只作用于菜单与列表 |
+| 缓动曲线 | CSS 缓动关键字 / `cubic-bezier(...)` / `steps(...)` | 自动 | 过渡的缓动曲线；留空时读宿主 `--ds-ease-in-out` |
 
 动画参数分两层：**全局**与**分表面组**（菜单与列表 / 对话框 / 遮罩；「菜单与列表」同时作用于 `role="menu"` 与 `role="listbox"`）。
 
-- **优先级**：分表面值 → 全局值 → 内置默认。分表面留空即跟随全局；全局留空则沿用原有行为：时长读宿主 token（`--ds-transition-duration` / `--ds-transition-duration-fast`）并按各表面区间 clamp，缩放/透明度用内置默认（菜单与对话框 0.98、遮罩 1；透明度均从 0 开始）。
+- **优先级**：分表面值 → 全局值 → 内置默认。分表面留空即跟随全局；全局留空则沿用原有行为：时长读宿主 token（`--ds-transition-duration` / `--ds-transition-duration-fast`）并按各表面区间 clamp，缩放/透明度用内置默认（菜单与对话框 0.98、遮罩 1；透明度均从 0 开始），缓动读宿主 `--ds-ease-in-out`。四个目标一视同仁：对话框没有专属曲线。**模糊半径没有全局层**：它只出现在‘菜单与列表’目标上，对话框与遮罩没有该字段。
 - 用户显式设置的时长按 0–1000ms 校验，**不套用**各表面原有的 120–240ms 区间 clamp；`0` 表示该表面组入场与退场都不播过渡。
 - **遮罩例外**：全屏遮罩从 `scale(<1)` 入场会露出页面边缘，因此全局缩放不作用于遮罩（遮罩默认固定 1）；只有显式设置「遮罩」的缩放才生效。
-- 字段留空 = 自动；失焦或回车提交；非数字输入不写入并在失焦时回退；「改为自动」按钮把单项恢复为自动。
+- 缓动曲线可点四个预设（线性 / 标准 / 减速 / 强调）一键填入，也可手写任意合法 CSS 缓动；非法输入不写入并在失焦时回退。
+- 字段留空 = 自动；失焦或回车提交；非数字 / 非法缓动输入不写入并在失焦时回退；「改为自动」按钮把单项恢复为自动。
 - `prefers-reduced-motion` 优先级高于设置：开启时所有过渡时长归零。
 - 存储：`localStorage` key `dsh.webui-transition.settings.v1`，JSON 形如：
 
@@ -63,17 +74,18 @@ v2.0.0 起设置表单内嵌在**插件管理**：打开左侧栏“插件”页
   "durationMs": null,
   "scaleFrom": 0.96,
   "opacityFrom": null,
+  "easing": null,
   "surfaces": {
-    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null },
-    "dialog": { "durationMs": null, "scaleFrom": null, "opacityFrom": null },
-    "mask": { "durationMs": null, "scaleFrom": null, "opacityFrom": null }
+    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null, "easing": "cubic-bezier(.4, 0, .2, 1)", "blurPx": 6 },
+    "dialog": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null },
+    "mask": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null }
   }
 }
 ```
 
 - 同标签页即时生效走 Cordis 事件；跨标签页用 `storage` 事件兜底；设置修改无需重启。
 - **从未保存过设置时，插件以默认自动参数正常运行**；配置表单只是可选的 UI 入口。
-- 浏览器「清除浏览数据 / 站点数据」、无痕关闭、换 origin（端口/host 变化）、换浏览器/profile 都会清掉该设置；后果只是回退默认自动参数，插件仍工作。
+- 浏览器“清除浏览数据 / 站点数据”、无痕关闭、换 origin（端口/host 变化）、换浏览器/profile 都会清掉该设置；后果只是回退默认自动参数，插件仍工作。
 - 旧版本插件（v1.0.0 及更早）写回设置时会丢掉新字段；这是已知且接受的降级行为（key 仍为 `…v1`，不做迁移）。
 
 ## 安装
@@ -81,7 +93,11 @@ v2.0.0 起设置表单内嵌在**插件管理**：打开左侧栏“插件”页
 本仓库形态为 dsh bundle：根包 `package.json` 声明 `dsh.bundle.patch`（Loader 插入一行插件）与 `dsh.client`（浏览器半区，指向构建产物 `client.js`，classic script）。仓库为单包，无 workspace 依赖。
 兼容 dsh `0.2.3-alpha.1` 及以上版本。
 
-**通过 npm 安装（推荐）**：
+### 通过 npm 安装
+
+可以直接在 DSH 的插件添加页输入 `@tak1208/dsh-webui-transition` 以安装。
+
+也可在 DSH 的命令行添加：
 
 ```bash
 dsh plugin --profile web add @tak1208/dsh-webui-transition
@@ -90,7 +106,9 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 
 卸载：`dsh plugin --profile web remove @tak1208/dsh-webui-transition`。
 
-**从源码安装（开发期）**：本仓库是单包（无 workspace 依赖），可直接把仓库绝对路径装进 profile：
+### 从源码安装（开发期）
+
+本仓库是单包（无 workspace 依赖），可直接把仓库绝对路径装进 profile：
 
 1. 先 `pnpm install && pnpm build` 生成 `client.js`；
 2. `dsh plugin --profile web add link:/path/to/dsh-webui-transition`；
@@ -114,15 +132,17 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 
 ## 已知边界
 
-- 只做两类语义表面：各级下拉菜单与 `role="dialog"` 面板（设置面板、Agent Team 看板等）。不做设置面板内 tab 切换、开关与指示条，不做菜单翻页。
+- 只做两类语义表面：各级下拉菜单与 `role="dialog"` 面板（设置面板等）。不做设置面板内 tab 切换、开关与指示条，不做菜单翻页。
 - 不做平台原生方案（CSS Anchor Positioning / View Transitions / clip-path 全 rect morph）、不做 FLIP、不处理 iframe / Shadow DOM 内的表面。
 - 除插件详情页配置表单（`plugins.bundle.config`）外，不注册其它 slot；动画部分纯观察 + WAAPI。
 - 覆盖范围依赖宿主语义 DOM（`role="menu"`、`role="dialog"` + `[data-shortcut-modal="settings"]`）；宿主改动语义结构会影响覆盖面。
 - 触发源推断是启发式的：保留 2.5s 新鲜度、24px 邻接闸门与 1400px 距离上限；无法确认时宁可走回退，不猜。
 - 玻璃表面的 `backdrop-filter`（如菜单的 `.material` 层）在过渡期间保持模糊：菜单的淡入淡出下沉到直接子级、退场幽灵不再剥离 `backdrop-filter`，因此入场/退场动画全程都在采样页面背景。
-- 玻璃层在 `::before` / `::after` 伪元素上的表面（当前宿主里是 Agent Team 看板）：插件改为动画伪元素自身的 opacity、表面只做缩放与阴影，因此动画期间模糊保持；浏览器不支持 WAAPI `pseudoElement` 选项时（Chrome/Edge 之外的旧实现），该玻璃层不参与淡入淡出，但模糊仍全程有效。玻璃层在元素自身上的面板（如上下文用量面板）维持原有的整体淡入。
+- 玻璃层在 `::before` / `::after` 伪元素上的表面：插件改为动画伪元素自身的 opacity、表面只做缩放与阴影，因此动画期间模糊保持；浏览器不支持 WAAPI `pseudoElement` 选项时（Chrome/Edge 之外的旧实现），该玻璃层不参与淡入淡出，但模糊仍全程有效。玻璃层在元素自身上的面板（如上下文用量面板）维持原有的整体淡入。
 - 菜单容器的 `box-shadow`（宿主 elevation 阴影）随动画同步淡入/淡出，不会先出现「只有阴影的轮廓」，也不会在内容淡完后残留阴影。
 - 菜单的直接子元素若自带宿主 CSS animation，插件会短暂覆盖其 `opacity`（动画结束即释放填充态）；只影响宿主在子元素上已有 `opacity` 动画的极端情况。
+- 开合模糊落在菜单与列表的**直接元素子级**（承担淡入淡出的那层：玻璃层本身或玻璃层的兄弟），不落在表面元素上；`filter` 会让表面成为 backdrop root，导致子级玻璃的 `backdrop-filter` 在动画期间失效。`filter` 不裁剪，模糊像素会略微溢出菜单圆角，入场时子级透明度从低值开始，溢出随透明度一起减弱。
+- 宿主某个直接子级自带 `filter` 时，模糊动画期间该属性会被临时覆盖，动画结束随取消动画释放。
 
 ## 实现架构与开发
 
@@ -130,18 +150,18 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 
 - `defs.js`（常量与 `SURFACE_DEFS` 表面描述符）
 - `utils.js`（通用小工具）
-- `policy.js`（createPolicy：token / reduced-motion / 读取设置计算最终时长与几何参数）
+- `policy.js`（createPolicy：token / reduced-motion / 读取设置计算最终时长、几何参数与缓动）
 - `tracker.js`（表面状态机与 DOM 分类）
 - `gate.js`（WAAPI / CSS animation / CSS transition 冲突门卫）
-- `settings.js`（localStorage 设置契约：回退方式 + 三个可调参数 + 分表面组，逐字段清洗与 clamp）
-- `settings-page.js`（React 配置页：`SegmentedControl` 回退方式 + `SegmentedTabs` 全局 / 分表面目标 + `SettingsValueField` 三个数字字段）
+- `settings.js`（localStorage 设置契约：回退方式 + 可调参数（时长 / 初始缩放 / 透明度起点 / 缓动曲线，菜单与列表另有模糊半径）+ 分表面组，逐字段清洗与 clamp）
+- `settings-page.js`（React 配置页：`SegmentedControl` 回退方式 + `SegmentedTabs` 全局 / 分表面目标 + `SettingsValueField` 数字字段（按目标分派，菜单与列表多一个模糊半径）与缓动字段 + 缓动预设按钮）
 - `settings-locale.js`（配置页 zh/en 文案）
 - `panel-marker.js`（观察 `document.body` 给设置面板打中心原点标记）
 - `origin.js`（交互捕获、触发源解析与 origin 几何）
 - `marker.js`（表面级中心原点标记契约与中心几何）
-- `frames.js`（纯关键帧函数，含原点感知几何、伪元素玻璃拆分与 timing 覆盖）
+- `frames.js`（纯关键帧函数，含原点感知几何、伪元素玻璃拆分、模糊帧与 timing 覆盖）
 - `runtime.js`（观察、批量、入场与退场幽灵）
-`browser.js`（唯一入口：运行时 + 配置页注册 + 打标）。入口经 esbuild 打成 cjs，再包进 `__ModuleLoader__.load({ id, factory })`，产出根目录的 classic script `client.js`。
+- `browser.js`（唯一入口：运行时 + 配置页注册 + 打标）。入口经 esbuild 打成 cjs，再包进 `__ModuleLoader__.load({ id, factory })`，产出根目录的 classic script `client.js`。
 
 `client.js` 是构建产物，由 `pnpm build` 生成，**不要手改**；改实现请改 `src/` 后重新构建。
 

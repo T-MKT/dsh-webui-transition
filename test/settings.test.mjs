@@ -35,10 +35,11 @@ function fullDefaults() {
     durationMs: null,
     scaleFrom: null,
     opacityFrom: null,
+    easing: null,
     surfaces: {
-      menu: { durationMs: null, scaleFrom: null, opacityFrom: null },
-      dialog: { durationMs: null, scaleFrom: null, opacityFrom: null },
-      mask: { durationMs: null, scaleFrom: null, opacityFrom: null },
+      menu: { durationMs: null, scaleFrom: null, opacityFrom: null, easing: null, blurPx: null },
+      dialog: { durationMs: null, scaleFrom: null, opacityFrom: null, easing: null },
+      mask: { durationMs: null, scaleFrom: null, opacityFrom: null, easing: null },
     },
   };
 }
@@ -81,6 +82,7 @@ describe("常量：跨包冻结契约", () => {
       durationMs: { min: 0, max: 1000, decimals: 0 },
       scaleFrom: { min: 0.5, max: 1, decimals: 2 },
       opacityFrom: { min: 0, max: 1, decimals: 2 },
+      blurPx: { min: 0, max: 40, decimals: 0 },
     });
   });
 
@@ -154,6 +156,61 @@ describe("normalizeSettings：清洗与默认形状", () => {
     assert.equal(normalizeSettings({ opacityFrom: 7 }).opacityFrom, 1);
   });
 
+  test("缓动默认自动（null），全局与三组表面都有该字段", () => {
+    const normalized = normalizeSettings(undefined);
+    assert.equal(normalized.easing, null);
+    for (const key of SURFACE_SETTING_KEYS) {
+      assert.equal(normalized.surfaces[key].easing, null, key);
+    }
+  });
+
+  test("合法缓动保留：关键字 / cubic-bezier / steps", () => {
+    for (const value of ["ease-out", "cubic-bezier(.22, 1, .36, 1)", "steps(4, end)"]) {
+      assert.equal(normalizeSettings({ easing: value }).easing, value, value);
+    }
+  });
+
+  test("缓动归一化：关键字小写、去掉首尾空白", () => {
+    assert.equal(normalizeSettings({ easing: "  EASE-OUT  " }).easing, "ease-out");
+    assert.equal(
+      normalizeSettings({ easing: " cubic-bezier(.4, 0, .2, 1) " }).easing,
+      "cubic-bezier(.4, 0, .2, 1)",
+    );
+  });
+
+  test("非法缓动 → null（自动）", () => {
+    for (const value of ["banana", "", "   ", 123, null, {}, [], "cubic-bezier(1,2)"]) {
+      assert.equal(normalizeSettings({ easing: value }).easing, null, String(value));
+    }
+  });
+
+  test("缓动非法不影响同一层的数值字段", () => {
+    assert.deepEqual(
+      normalizeSettings({ easing: "banana", durationMs: 120 }),
+      full({ durationMs: 120 }),
+    );
+    assert.deepEqual(
+      normalizeSettings({ surfaces: { menu: { easing: "banana", scaleFrom: 0.96 } } }),
+      full({
+        surfaces: {
+          menu: { durationMs: null, scaleFrom: 0.96, opacityFrom: null, easing: null, blurPx: null },
+        },
+      }),
+    );
+  });
+
+  test("分表面缓动存盘；未知表面 key 丢弃", () => {
+    const normalized = normalizeSettings({
+      surfaces: {
+        dialog: { easing: "linear" },
+        tooltip: { easing: "linear" },
+      },
+    });
+    assert.equal(normalized.surfaces.dialog.easing, "linear");
+    assert.equal(normalized.surfaces.menu.easing, null);
+    assert.equal(normalized.surfaces.tooltip, undefined);
+  });
+
   test("surfaces 非对象 / 数组 → 三组全自动", () => {
     for (const value of [null, "menu", 7, true, []]) {
       assert.deepEqual(normalizeSettings({ surfaces: value }).surfaces, DEFAULTS.surfaces, String(value));
@@ -169,9 +226,9 @@ describe("normalizeSettings：清洗与默认形状", () => {
     };
     const result = normalizeSettings({ surfaces });
     assert.deepEqual(result.surfaces, {
-      menu: { durationMs: 120, scaleFrom: null, opacityFrom: null },
-      dialog: { durationMs: null, scaleFrom: null, opacityFrom: null },
-      mask: { durationMs: 1000, scaleFrom: 0.91, opacityFrom: null },
+      menu: { durationMs: 120, scaleFrom: null, opacityFrom: null, easing: null, blurPx: null },
+      dialog: { durationMs: null, scaleFrom: null, opacityFrom: null, easing: null },
+      mask: { durationMs: 1000, scaleFrom: 0.91, opacityFrom: null, easing: null },
     });
     assert.deepEqual(Object.keys(result.surfaces), ["menu", "dialog", "mask"]);
   });
@@ -193,6 +250,7 @@ describe("normalizeSettings：清洗与默认形状", () => {
       durationMs: 240,
       scaleFrom: "x",
       opacityFrom: 0.5,
+      easing: "banana",
       surfaces: { menu: { durationMs: -10, scaleFrom: 3 } },
     });
     assert.deepEqual(result, full({
@@ -201,7 +259,7 @@ describe("normalizeSettings：清洗与默认形状", () => {
       scaleFrom: null,
       opacityFrom: 0.5,
       surfaces: {
-        menu: { durationMs: 0, scaleFrom: 1, opacityFrom: null },
+        menu: { durationMs: 0, scaleFrom: 1, opacityFrom: null, easing: null, blurPx: null },
       },
     }));
   });
@@ -215,11 +273,72 @@ describe("normalizeSettings：清洗与默认形状", () => {
     });
     assert.equal(
       JSON.stringify(normalized),
-      '{"fallback":"pointer","durationMs":120,"scaleFrom":null,"opacityFrom":0.5,"surfaces":' +
-        '{"menu":{"durationMs":null,"scaleFrom":0.96,"opacityFrom":null},' +
-        '"dialog":{"durationMs":null,"scaleFrom":null,"opacityFrom":null},' +
-        '"mask":{"durationMs":80,"scaleFrom":null,"opacityFrom":null}}}',
+      '{"fallback":"pointer","durationMs":120,"scaleFrom":null,"opacityFrom":0.5,"easing":null,"surfaces":' +
+        '{"menu":{"durationMs":null,"scaleFrom":0.96,"opacityFrom":null,"easing":null,"blurPx":null},' +
+        '"dialog":{"durationMs":null,"scaleFrom":null,"opacityFrom":null,"easing":null},' +
+        '"mask":{"durationMs":80,"scaleFrom":null,"opacityFrom":null,"easing":null}}}',
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// v2.1.0 菜单与列表的开合模糊：模糊半径只属于菜单组
+// ---------------------------------------------------------------------------
+
+describe("blurPx：只有菜单组带模糊半径", () => {
+  test("默认形状：菜单组 blurPx 为 null，dialog / mask 无该键", () => {
+    const normalized = normalizeSettings(undefined);
+    assert.equal(normalized.surfaces.menu.blurPx, null);
+    for (const key of ["dialog", "mask"]) {
+      assert.equal("blurPx" in normalized.surfaces[key], false, `${key} 组不得有 blurPx`);
+    }
+    assert.equal("blurPx" in normalized, false, "没有全局模糊层");
+    assert.deepEqual(Object.keys(normalized.surfaces.menu), [
+      "durationMs",
+      "scaleFrom",
+      "opacityFrom",
+      "easing",
+      "blurPx",
+    ]);
+  });
+
+  test("菜单组 blurPx 按范围四舍五入并 clamp（0–40 整数）", () => {
+    assert.equal(normalizeSettings({ surfaces: { menu: { blurPx: -5 } } }).surfaces.menu.blurPx, 0);
+    assert.equal(normalizeSettings({ surfaces: { menu: { blurPx: 100 } } }).surfaces.menu.blurPx, 40);
+    assert.equal(normalizeSettings({ surfaces: { menu: { blurPx: 6.4 } } }).surfaces.menu.blurPx, 6);
+    assert.equal(normalizeSettings({ surfaces: { menu: { blurPx: 6.6 } } }).surfaces.menu.blurPx, 7);
+  });
+
+  test("非法 blurPx → null（自动），不影响同组其它字段", () => {
+    for (const value of ["8", NaN, Infinity, true, {}, []]) {
+      assert.equal(
+        normalizeSettings({ surfaces: { menu: { blurPx: value } } }).surfaces.menu.blurPx,
+        null,
+        String(value),
+      );
+    }
+    assert.deepEqual(
+      normalizeSettings({ surfaces: { menu: { blurPx: "8", durationMs: 120, scaleFrom: 0.96 } } }),
+      full({
+        surfaces: {
+          menu: { durationMs: 120, scaleFrom: 0.96, opacityFrom: null, easing: null, blurPx: null },
+        },
+      }),
+    );
+  });
+
+  test("写进 dialog / mask 组的 blurPx 被丢弃", () => {
+    const normalized = normalizeSettings({
+      surfaces: { dialog: { blurPx: 8 }, mask: { blurPx: 8 } },
+    });
+    assert.equal("blurPx" in normalized.surfaces.dialog, false);
+    assert.equal("blurPx" in normalized.surfaces.mask, false);
+    assert.equal(normalized.surfaces.menu.blurPx, null);
+  });
+
+  test("canonical JSON：菜单组末位是 blurPx", () => {
+    const raw = JSON.stringify(normalizeSettings({ surfaces: { menu: { blurPx: 6 } } }));
+    assert.match(raw, /"menu":\{"durationMs":null,"scaleFrom":null,"opacityFrom":null,"easing":null,"blurPx":6\}/);
   });
 });
 
@@ -309,7 +428,9 @@ describe("writeSettings：写入与失败返回", () => {
       full({
         durationMs: 1000,
         scaleFrom: 0.91,
-        surfaces: { menu: { durationMs: 0, scaleFrom: 1, opacityFrom: null } },
+        surfaces: {
+          menu: { durationMs: 0, scaleFrom: 1, opacityFrom: null, easing: null, blurPx: null },
+        },
       }),
     );
   });

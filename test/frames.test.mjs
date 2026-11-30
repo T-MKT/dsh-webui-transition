@@ -5,6 +5,8 @@
  * .agents/plan/v0.3.0/origin-aware-and-settings.md §3.3：
  * 原点感知几何帧（transform-origin / 缩放）、geometry 为空时仅淡入、
  * dialog 0.98、splitFade 拆分、伪元素玻璃、独立 transform 降级、fadeKeyframesFor 双向。
+ * v2.1.0 追加开合模糊帧（.agents/plan/v2.1.0/blur.md §3.2.2）：只有 splitFade 表面
+ * 的直接元素子级帧（含无子级回退帧）带 filter，表面几何帧与伪元素玻璃帧不带。
  */
 
 import { test, beforeEach, after } from "node:test";
@@ -448,10 +450,11 @@ test("animationSpecsFor：options.timing 覆盖 menu 缩放与子级透明度起
     { transformOrigin: "10px 0px", scale: "1" },
     { transformOrigin: "10px 0px", scale: "0.9" },
   ]);
-  assert.deepEqual(outSpecs[1].keyframes, [{ opacity: 1 }, { opacity: 0.3 }]);
+  // 退场透明度终点恒为 0，不取 opacityFrom。
+  assert.deepEqual(outSpecs[1].keyframes, [{ opacity: 1 }, { opacity: 0 }]);
 });
 
-test("animationSpecsFor：options.timing 覆盖 dialog 整体透明度起点", () => {
+test("animationSpecsFor：options.timing 覆盖 dialog 入场透明度起点，退场终点恒为 0", () => {
   const { overlay, panel } = buildSettingsOverlay();
   document.body.append(overlay);
 
@@ -474,7 +477,7 @@ test("animationSpecsFor：options.timing 覆盖 dialog 整体透明度起点", (
     animationSpecsFor(panel, "dialog", "out", true, {
       timing: { scaleFrom: 1, opacityFrom: 0.25 },
     }),
-    [{ element: panel, keyframes: [{ opacity: 1 }, { opacity: 0.25 }] }],
+    [{ element: panel, keyframes: [{ opacity: 1 }, { opacity: 0 }] }],
   );
 });
 
@@ -509,7 +512,8 @@ test("animationSpecsFor：无直接元素子级时表面透明度起点跟随 ti
   const outSpecs = animationSpecsFor(menu, "menu", "out", true, {
     timing: { scaleFrom: 0.98, opacityFrom: 0.4 },
   });
-  assert.deepEqual(outSpecs[0].keyframes, [{ opacity: 1 }, { opacity: 0.4 }]);
+  // 退场透明度终点恒为 0，不取 opacityFrom。
+  assert.deepEqual(outSpecs[0].keyframes, [{ opacity: 1 }, { opacity: 0 }]);
 });
 
 test("animationSpecsFor：timing 缺字段时逐项回退 SURFACE_DEFS", () => {
@@ -525,11 +529,236 @@ test("animationSpecsFor：timing 缺字段时逐项回退 SURFACE_DEFS", () => {
 
 test("fadeKeyframesFor：opacityFrom 作为自然值的比例（缺省 0）", () => {
   assert.deepEqual(fadeKeyframesFor("in", 1, 0.3), [{ opacity: 0.3 }, { opacity: 1 }]);
-  assert.deepEqual(fadeKeyframesFor("out", 1, 0.3), [{ opacity: 1 }, { opacity: 0.3 }]);
+  // 'out' 忽略起点比例：退场终点恒为 0。
+  assert.deepEqual(fadeKeyframesFor("out", 1, 0.3), [{ opacity: 1 }, { opacity: 0 }]);
   assert.deepEqual(fadeKeyframesFor("in", 0.5, 0.4), [{ opacity: 0.2 }, { opacity: 0.5 }]);
   assert.deepEqual(fadeKeyframesFor("in", 0.5), [{ opacity: 0 }, { opacity: 0.5 }]);
   // 非有限 / 越界的起点比例按 0 或 1 收敛。
   assert.deepEqual(fadeKeyframesFor("in", 1, NaN), [{ opacity: 0 }, { opacity: 1 }]);
   assert.deepEqual(fadeKeyframesFor("in", 1, -1), [{ opacity: 0 }, { opacity: 1 }]);
   assert.deepEqual(fadeKeyframesFor("in", 1, 2), [{ opacity: 1 }, { opacity: 1 }]);
+});
+
+// ---------------------------------------------------------------------------
+// v2.1.0 开合模糊：timing.blurPx 挂到子级 fade 帧，表面几何帧不带 filter
+// ---------------------------------------------------------------------------
+
+const BLUR_MENU_TIMING = { scaleFrom: 0.98, opacityFrom: 0, blurPx: 8 };
+
+// 「任何帧都不含 filter 键」：只看键是否存在，不受 filter 值影响。
+function assertNoFilter(specs, label) {
+  for (const spec of specs) {
+    for (const frame of spec.keyframes) {
+      assert.equal("filter" in frame, false, label + "：帧不得含 filter 键");
+    }
+  }
+}
+
+test("animationSpecsFor(menu)：timing.blurPx>0 时表面几何帧无 filter，子级帧带 filter", () => {
+  const menu = buildMenu();
+  document.body.append(menu);
+
+  const specs = animationSpecsFor(menu, "menu", "in", true, {
+    geometry: MENU_GEOMETRY,
+    timing: BLUR_MENU_TIMING,
+  });
+  assert.equal(specs.length, 3);
+
+  assert.deepEqual(specs[0].keyframes, [
+    { transformOrigin: "10px 0px", scale: "0.98" },
+    { transformOrigin: "10px 0px", scale: "1" },
+  ]);
+  for (const frame of specs[0].keyframes) {
+    assert.equal("filter" in frame, false, "表面几何帧不得带 filter（会成为 backdrop-root）");
+  }
+
+  const [material, content] = Array.from(menu.children);
+  assert.equal(specs[1].element, material);
+  assert.equal(specs[2].element, content);
+  for (const spec of [specs[1], specs[2]]) {
+    assert.deepEqual(spec.keyframes, [
+      { opacity: 0, filter: "blur(8px)" },
+      { opacity: 1, filter: "blur(0px)" },
+    ]);
+  }
+});
+
+test("animationSpecsFor(menu)：退场子级帧镜像为 blur(0px) → blur(8px)", () => {
+  const menu = buildMenu();
+  document.body.append(menu);
+
+  const specs = animationSpecsFor(menu, "menu", "out", true, {
+    geometry: MENU_GEOMETRY,
+    timing: BLUR_MENU_TIMING,
+  });
+  assert.deepEqual(specs[0].keyframes, [
+    { transformOrigin: "10px 0px", scale: "1" },
+    { transformOrigin: "10px 0px", scale: "0.98" },
+  ]);
+  for (const frame of specs[0].keyframes) {
+    assert.equal("filter" in frame, false);
+  }
+  for (const spec of [specs[1], specs[2]]) {
+    assert.deepEqual(spec.keyframes, [
+      { opacity: 1, filter: "blur(0px)" },
+      { opacity: 0, filter: "blur(8px)" },
+    ]);
+  }
+});
+
+test("animationSpecsFor(menu)：blurPx 为 0 / 缺失 / NaN / 负数时任何帧都不含 filter", () => {
+  const invalidTimings = [
+    { scaleFrom: 0.98, opacityFrom: 0, blurPx: 0 },
+    { scaleFrom: 0.98, opacityFrom: 0 },
+    { scaleFrom: 0.98, opacityFrom: 0, blurPx: NaN },
+    { scaleFrom: 0.98, opacityFrom: 0, blurPx: -4 },
+  ];
+  for (const timing of invalidTimings) {
+    const menu = buildMenu();
+    document.body.append(menu);
+    for (const direction of ["in", "out"]) {
+      assertNoFilter(
+        animationSpecsFor(menu, "menu", direction, true, { geometry: MENU_GEOMETRY, timing }),
+        "menu " + direction + " blurPx=" + String(timing.blurPx),
+      );
+    }
+    menu.remove();
+  }
+});
+
+test("animationSpecsFor：无直接元素子级时回退帧同样带 filter（几何并入 / 纯 opacity 两条）", () => {
+  const menu = document.createElement("div");
+  menu.setAttribute("role", "menu");
+  document.body.append(menu);
+
+  const withGeometry = animationSpecsFor(menu, "menu", "in", true, {
+    geometry: MENU_GEOMETRY,
+    timing: BLUR_MENU_TIMING,
+  });
+  assert.equal(withGeometry.length, 1);
+  assert.equal(withGeometry[0].element, menu);
+  assert.deepEqual(withGeometry[0].keyframes, [
+    { transformOrigin: "10px 0px", scale: "0.98", opacity: 0, filter: "blur(8px)" },
+    { transformOrigin: "10px 0px", scale: "1", opacity: 1, filter: "blur(0px)" },
+  ]);
+
+  // 无几何帧（independentTransforms=false）：纯 opacity 帧同样带 filter。
+  const degradedIn = animationSpecsFor(menu, "menu", "in", false, { timing: BLUR_MENU_TIMING });
+  assert.deepEqual(degradedIn[0].keyframes, [
+    { opacity: 0, filter: "blur(8px)" },
+    { opacity: 1, filter: "blur(0px)" },
+  ]);
+  const degradedOut = animationSpecsFor(menu, "menu", "out", false, { timing: BLUR_MENU_TIMING });
+  assert.deepEqual(degradedOut[0].keyframes, [
+    { opacity: 1, filter: "blur(0px)" },
+    { opacity: 0, filter: "blur(8px)" },
+  ]);
+});
+
+test("animationSpecsFor(dialog/mask)：传 blurPx 也不产生任何 filter 帧", () => {
+  const { overlay, mask, panel } = buildSettingsOverlay();
+  document.body.append(overlay);
+
+  const blurTiming = { scaleFrom: 0.98, opacityFrom: 0, blurPx: 8 };
+  // 有几何：整体 opacity + 几何一条。
+  assert.deepEqual(animationSpecsFor(panel, "dialog", "in", true, {
+    geometry: DIALOG_GEOMETRY,
+    timing: blurTiming,
+  }), [
+    {
+      element: panel,
+      keyframes: [
+        { opacity: 0, transformOrigin: "20px 0px", scale: "0.98" },
+        { opacity: 1, transformOrigin: "20px 0px", scale: "1" },
+      ],
+    },
+  ]);
+  // 无几何：纯 opacity 一条。
+  assert.deepEqual(animationSpecsFor(panel, "dialog", "in", true, { timing: blurTiming }), [
+    { element: panel, keyframes: [{ opacity: 0 }, { opacity: 1 }] },
+  ]);
+
+  assertNoFilter(
+    animationSpecsFor(panel, "dialog", "in", true, { geometry: DIALOG_GEOMETRY, timing: blurTiming }),
+    "dialog in",
+  );
+  assertNoFilter(
+    animationSpecsFor(panel, "dialog", "out", true, { geometry: DIALOG_GEOMETRY, timing: blurTiming }),
+    "dialog out",
+  );
+  assertNoFilter(animationSpecsFor(mask, "mask", "in", true, { timing: blurTiming }), "mask in");
+  assertNoFilter(
+    animationSpecsFor(mask, "mask", "out", true, { geometry: MASK_GEOMETRY, timing: blurTiming }),
+    "mask out",
+  );
+});
+
+test("animationSpecsFor(伪元素玻璃)：传 blurPx 时子级与伪元素帧都不含 filter", () => {
+  const panel = buildGlassPanel();
+  document.body.append(panel);
+
+  for (const direction of ["in", "out"]) {
+    const specs = animationSpecsFor(panel, "dialog", direction, true, {
+      computedStyle: pseudoGlassComputedStyle(),
+      geometry: DIALOG_GEOMETRY,
+      timing: { scaleFrom: 0.98, opacityFrom: 0, blurPx: 8 },
+    });
+    const pseudoSpec = specs.find((spec) => spec.pseudoElement !== undefined);
+    assert.ok(pseudoSpec, "伪元素玻璃应有伪元素规格");
+    assertNoFilter(specs, "伪元素玻璃 " + direction);
+  }
+});
+
+test("animationSpecsFor(menu)：子级自然 opacity 0.5 时 filter 与 opacity 同时存在", () => {
+  const menu = buildMenu();
+  const [material] = Array.from(menu.children);
+  material.style.opacity = "0.5";
+  document.body.append(menu);
+  assert.equal(computedStyle(material).opacity, "0.5");
+
+  const inSpecs = animationSpecsFor(menu, "menu", "in", true, {
+    geometry: MENU_GEOMETRY,
+    timing: BLUR_MENU_TIMING,
+  });
+  const inMaterial = inSpecs.find((spec) => spec.element === material);
+  assert.deepEqual(inMaterial.keyframes, [
+    { opacity: 0, filter: "blur(8px)" },
+    { opacity: 0.5, filter: "blur(0px)" },
+  ]);
+  assert.equal(inMaterial.keyframes[1].opacity, 0.5, "淡入终点仍是子级自然透明度");
+
+  const outSpecs = animationSpecsFor(menu, "menu", "out", true, {
+    geometry: MENU_GEOMETRY,
+    timing: BLUR_MENU_TIMING,
+  });
+  const outMaterial = outSpecs.find((spec) => spec.element === material);
+  assert.deepEqual(outMaterial.keyframes, [
+    { opacity: 0.5, filter: "blur(0px)" },
+    { opacity: 0, filter: "blur(8px)" },
+  ]);
+});
+
+test("fadeKeyframesFor：第 4 参 blurPx 生效，双向镜像；缺省 / 非正 / 非有限不写 filter", () => {
+  assert.deepEqual(fadeKeyframesFor("in", 1, 0, 8), [
+    { opacity: 0, filter: "blur(8px)" },
+    { opacity: 1, filter: "blur(0px)" },
+  ]);
+  assert.deepEqual(fadeKeyframesFor("out", 1, 0, 8), [
+    { opacity: 1, filter: "blur(0px)" },
+    { opacity: 0, filter: "blur(8px)" },
+  ]);
+  // 自然透明度非 1 时只影响 opacity，filter 仍按方向挂。
+  assert.deepEqual(fadeKeyframesFor("in", 0.5, 0, 8), [
+    { opacity: 0, filter: "blur(8px)" },
+    { opacity: 0.5, filter: "blur(0px)" },
+  ]);
+
+  for (const blurPx of [undefined, 0, -4, NaN]) {
+    for (const direction of ["in", "out"]) {
+      const frames = fadeKeyframesFor(direction, 1, 0, blurPx);
+      for (const frame of frames) {
+        assert.equal("filter" in frame, false, "blurPx=" + String(blurPx) + " 不得写 filter");
+      }
+    }
+  }
 });

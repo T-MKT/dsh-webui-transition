@@ -1,6 +1,7 @@
 /**
  * test/policy.test.mjs — src/policy.js 单测（.plan/v0.2.0/plan-b-rewrite.md §5.1；
- * 动画参数见 .agents/plan/v1.1.0/animation-params.md §3.2.1）。
+ * 动画参数见 .agents/plan/v1.1.0/animation-params.md §3.2.1；
+ * 模糊半径（blurPx）收口见 .agents/plan/v2.1.0/blur.md §3.2.1）。
  */
 
 import assert from "node:assert/strict";
@@ -119,26 +120,73 @@ describe("timing：fallback / clamp / 几何起点", () => {
   });
 });
 
-describe("easing：白名单回退与 dialog 专用缓动", () => {
-  test("非法缓动 token 回退到默认缓动", () => {
-    injectTokens({ easing: "banana" });
+describe("easing：分表面 → 全局 → 宿主 token", () => {
+  test("无设置时四个语义面都用宿主缓动 token（含对话框）", () => {
+    injectTokens({ easing: "cubic-bezier(.1, .2, .3, 1)" });
     const { policy } = createPolicyHarness();
-    assert.equal(
-      normalizeEasing(policy.tokens().easing),
-      normalizeEasing("cubic-bezier(.4,0,.2,1)")
-    );
-    assert.equal(
-      normalizeEasing(policy.timing("menu").easing),
-      normalizeEasing("cubic-bezier(.4,0,.2,1)")
-    );
+    for (const kind of ["menu", "listbox", "dialog", "mask"]) {
+      assert.equal(
+        normalizeEasing(policy.timing(kind).easing),
+        normalizeEasing("cubic-bezier(.1,.2,.3,1)"),
+        kind,
+      );
+    }
   });
 
-  test("dialog 使用专用缓动，其余面沿用 token 缓动", () => {
-    injectTokens({ easing: "cubic-bezier(.4, 0, .2, 1)" });
+  test("非法缓动 token 时四个语义面都回退默认缓动", () => {
+    injectTokens({ easing: "banana" });
     const { policy } = createPolicyHarness();
-    assert.equal(normalizeEasing(policy.timing("dialog").easing), normalizeEasing("cubic-bezier(.22,1,.36,1)"));
-    assert.equal(normalizeEasing(policy.timing("menu").easing), normalizeEasing("cubic-bezier(.4,0,.2,1)"));
-    assert.equal(normalizeEasing(policy.timing("mask").easing), normalizeEasing("cubic-bezier(.4,0,.2,1)"));
+    for (const kind of ["menu", "listbox", "dialog", "mask"]) {
+      assert.equal(
+        normalizeEasing(policy.timing(kind).easing),
+        normalizeEasing("cubic-bezier(.4,0,.2,1)"),
+        kind,
+      );
+    }
+  });
+
+  test("全局缓动作用于全部表面（含对话框）", () => {
+    const { policy } = createPolicyHarness({ settings: { easing: "ease-out" } });
+    for (const kind of ["menu", "listbox", "dialog", "mask"]) {
+      assert.equal(policy.timing(kind).easing, "ease-out", kind);
+    }
+  });
+
+  test("分表面缓动优先于全局；listbox 跟随 menu 组", () => {
+    const { policy } = createPolicyHarness({
+      settings: {
+        easing: "ease-out",
+        surfaces: { menu: { easing: "linear" }, dialog: { easing: "steps(4, end)" } },
+      },
+    });
+    assert.equal(policy.timing("menu").easing, "linear");
+    assert.equal(policy.timing("listbox").easing, "linear");
+    assert.equal(policy.timing("dialog").easing, "steps(4, end)");
+    assert.equal(policy.timing("mask").easing, "ease-out");
+  });
+
+  test("非法设置缓动被清洗为自动，回落到宿主 token", () => {
+    injectTokens({ easing: "cubic-bezier(.1, .2, .3, 1)" });
+    const { policy } = createPolicyHarness({ settings: { easing: "banana" } });
+    for (const kind of ["menu", "listbox", "dialog", "mask"]) {
+      assert.equal(
+        normalizeEasing(policy.timing(kind).easing),
+        normalizeEasing("cubic-bezier(.1,.2,.3,1)"),
+        kind,
+      );
+    }
+  });
+
+  test("reduced-motion 只把时长归零，缓动不变", () => {
+    const { policy } = createPolicyHarness({
+      reducedMotion: true,
+      settings: { easing: "linear" },
+    });
+    for (const kind of ["menu", "listbox", "dialog", "mask"]) {
+      const timing = policy.timing(kind);
+      assert.equal(timing.durationMs, 0, kind);
+      assert.equal(timing.easing, "linear", kind);
+    }
   });
 });
 
@@ -311,5 +359,85 @@ describe("timing：设置优先级与实时读取", () => {
     assert.equal(policy.timing("menu").opacityFrom, 0, "越界透明度被 clamp");
     assert.equal(policy.timing("dialog").scaleFrom, 0.98);
     assert.equal(policy.timing("dialog").opacityFrom, 0);
+  });
+});
+
+describe("timing：blurPx 收口（仅菜单组）", () => {
+  test("无设置时四个 kind 的 blurPx 都是 0", () => {
+    const { policy } = createPolicyHarness();
+    for (const kind of KINDS) {
+      assert.equal(policy.timing(kind).blurPx, 0, kind);
+    }
+  });
+
+  test("菜单组的 blurPx 作用于 menu 与 listbox，dialog / mask 仍为 0", () => {
+    const { policy } = createPolicyHarness({ settings: { surfaces: { menu: { blurPx: 8 } } } });
+    assert.equal(policy.timing("menu").blurPx, 8);
+    assert.equal(policy.timing("listbox").blurPx, 8, "listbox 共用菜单组");
+    assert.equal(policy.timing("dialog").blurPx, 0);
+    assert.equal(policy.timing("mask").blurPx, 0);
+  });
+
+  test("没有全局层：设置顶层的 blurPx 被丢弃，四个 kind 都是 0", () => {
+    const { policy } = createPolicyHarness({ settings: { blurPx: 8 } });
+    for (const kind of KINDS) {
+      assert.equal(policy.timing(kind).blurPx, 0, kind);
+    }
+  });
+
+  test("dialog / mask 组带 blurPx 时被清洗丢弃，四个 kind 都是 0", () => {
+    const { policy } = createPolicyHarness({
+      settings: { surfaces: { dialog: { blurPx: 8 }, mask: { blurPx: 8 } } },
+    });
+    for (const kind of KINDS) {
+      assert.equal(policy.timing(kind).blurPx, 0, kind);
+    }
+  });
+
+  test("非数字 / 非有限数被清洗为自动（0）", () => {
+    for (const invalid of ["8", NaN, Infinity, true]) {
+      const { policy } = createPolicyHarness({
+        settings: { surfaces: { menu: { blurPx: invalid } } },
+      });
+      assert.equal(policy.timing("menu").blurPx, 0, String(invalid));
+      assert.equal(policy.timing("listbox").blurPx, 0, String(invalid));
+    }
+  });
+
+  test("越界值被 clamp 到 0–40：-4 → 0，100 → 40", () => {
+    const low = createPolicyHarness({ settings: { surfaces: { menu: { blurPx: -4 } } } });
+    assert.equal(low.policy.timing("menu").blurPx, 0);
+    assert.equal(low.policy.timing("listbox").blurPx, 0);
+
+    const high = createPolicyHarness({ settings: { surfaces: { menu: { blurPx: 100 } } } });
+    assert.equal(high.policy.timing("menu").blurPx, 40, "越界值被 clamp，不是 0");
+    assert.equal(high.policy.timing("listbox").blurPx, 40);
+    assert.equal(high.policy.timing("dialog").blurPx, 0);
+  });
+
+  test("reduced-motion 只把时长归零，blurPx 仍取设置", () => {
+    const { policy } = createPolicyHarness({
+      reducedMotion: true,
+      settings: { surfaces: { menu: { blurPx: 8 } } },
+    });
+    for (const kind of KINDS) {
+      const timing = policy.timing(kind);
+      assert.equal(timing.durationMs, 0, kind);
+    }
+    assert.equal(policy.timing("menu").blurPx, 8);
+    assert.equal(policy.timing("listbox").blurPx, 8);
+    assert.equal(policy.timing("dialog").blurPx, 0);
+    assert.equal(policy.timing("mask").blurPx, 0);
+  });
+
+  test("settings 为函数时 blurPx 实时读取最新快照（无需重建 policy）", () => {
+    let settings = { surfaces: { menu: { blurPx: 8 } } };
+    const { policy } = createPolicyHarness({ settings: () => settings });
+    assert.equal(policy.timing("menu").blurPx, 8);
+    assert.equal(policy.timing("listbox").blurPx, 8);
+
+    settings = { surfaces: { menu: { blurPx: 4 } } };
+    assert.equal(policy.timing("menu").blurPx, 4);
+    assert.equal(policy.timing("listbox").blurPx, 4);
   });
 });

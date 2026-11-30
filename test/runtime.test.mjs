@@ -2,7 +2,8 @@
  * test/runtime.test.mjs — createTransitionRuntime 单测（§5.5 + v0.3.0 §3.4）。
  *
  * 依据：.plan/v0.2.0/plan-b-rewrite.md §3.7（模块设计）、§4（冻结签名）、§5.5（runtime 测试要点）；
- * .agents/plan/v0.3.0/origin-aware-and-settings.md §3.4（origin 接线与回退）。
+ * .agents/plan/v0.3.0/origin-aware-and-settings.md §3.4（origin 接线与回退）；
+ * .agents/plan/v2.1.0/blur.md §3.2.3（菜单模糊半径的端到端透传）。
  *
  * 装配方式：
  * - jsdom / token / fake animate / fake matchMedia / 可控 rAF 全部来自 test/helpers/env.mjs；
@@ -829,7 +830,7 @@ describe("runtime：可调配动画参数透传", () => {
     }
   });
 
-  test("退场幽灵复用同一 timing：镜像缩放与透明度起点", async () => {
+  test("退场幽灵复用同一 timing：镜像缩放，透明度终点恒为 0", async () => {
     const harness = createHarness({
       origin: createFakeOrigin({ source: MENU_SOURCE }),
       settings: { durationMs: 300, scaleFrom: 0.9, opacityFrom: 0.3 },
@@ -860,7 +861,7 @@ describe("runtime：可调配动画参数透传", () => {
     const ghostChildren = elementChildren(ghost);
     const childCalls = animateCalls.filter((call) => ghostChildren.includes(call.element));
     for (const call of childCalls) {
-      assert.deepEqual(call.keyframes, [{ opacity: 1 }, { opacity: 0.3 }]);
+      assert.deepEqual(call.keyframes, [{ opacity: 1 }, { opacity: 0 }], "退场终点恒为 0");
     }
   });
 
@@ -876,5 +877,72 @@ describe("runtime：可调配动画参数透传", () => {
     flushAllFrames(harness.scheduler);
 
     assert.equal(animateCalls.length, 0, "时长为 0 时不创建任何动画");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// v2.1.0 菜单模糊半径：timing.blurPx 透传到子级与幽灵帧，表面帧不带 filter
+// ---------------------------------------------------------------------------
+
+describe("runtime：菜单模糊半径透传", () => {
+  test("菜单模糊半径：入场/退场子级帧带 filter，表面帧不带", async () => {
+    const harness = createHarness({
+      origin: createFakeOrigin({ source: MENU_SOURCE }),
+      settings: { surfaces: { menu: { blurPx: 8 } } },
+    });
+    const menuTiming = harness.policy.timing("menu");
+    assert.equal(menuTiming.blurPx, 8, "设置的模糊半径进入 timing");
+
+    const stage = document.createElement("div");
+    document.body.appendChild(stage);
+    const menu = buildMenu();
+    stubRect(menu, MENU_RECT);
+    stage.appendChild(menu);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+
+    // 入场：表面几何帧无 filter，子级帧 blur(8px) → blur(0px) 且保留 opacity。
+    const surfaceCall = animateCalls.find((call) => call.element === menu);
+    assert.ok(surfaceCall, "应播表面几何动画");
+    assert.equal(surfaceCall.options.duration, menuTiming.durationMs, "时长仍来自 timing");
+    for (const frame of surfaceCall.keyframes) {
+      assert.equal("filter" in frame, false, "表面几何帧不得带 filter（避免 backdrop-root）");
+    }
+
+    const children = elementChildren(menu);
+    const childCalls = animateCalls.filter((call) => children.includes(call.element));
+    assert.equal(childCalls.length, children.length, "每个直接元素子级各一条动画");
+    for (const call of childCalls) {
+      assert.equal(call.options.duration, menuTiming.durationMs, "子级与表面共用 timing");
+      assert.deepEqual(call.keyframes, [
+        { opacity: 0, filter: "blur(8px)" },
+        { opacity: 1, filter: "blur(0px)" },
+      ]);
+    }
+
+    await settleAnimations(); // 结清入场
+    resetAnimationLog();
+
+    menu.remove();
+    await nextTask();
+
+    // 退场幽灵：子级帧镜像为 blur(0px) → blur(8px)，表面帧仍无 filter。
+    const ghost = document.querySelector("[data-dsh-transition-ghost]");
+    assert.ok(ghost, "退场应插入幽灵副本");
+    const ghostSurfaceCall = animateCalls.find((call) => call.element === ghost);
+    assert.ok(ghostSurfaceCall, "幽灵应播表面几何退场动画");
+    for (const frame of ghostSurfaceCall.keyframes) {
+      assert.equal("filter" in frame, false, "幽灵表面帧同样不得带 filter");
+    }
+
+    const ghostChildren = elementChildren(ghost);
+    const ghostChildCalls = animateCalls.filter((call) => ghostChildren.includes(call.element));
+    assert.equal(ghostChildCalls.length, ghostChildren.length, "幽灵子级各一条淡出");
+    for (const call of ghostChildCalls) {
+      assert.deepEqual(call.keyframes, [
+        { opacity: 1, filter: "blur(0px)" },
+        { opacity: 0, filter: "blur(8px)" },
+      ]);
+    }
   });
 });

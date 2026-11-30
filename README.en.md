@@ -10,7 +10,11 @@
 
 </div>
 
-A third-party client plugin that adds open/close transitions to two places in the DSH (DeepSeek Harness) Web GUI: dropdown menus and the settings panel. It ships as a dsh bundle, runs entirely in the browser half, does not modify dsh source code, and has no third-party runtime dependencies.
+<div align="center">
+Adds open/close transitions to the dropdown menus and the settings panel of the <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> Web GUI.
+</div>
+
+---
 
 Since v0.3.0 the animation is **origin-aware**: when the trigger element can be inferred, the popup scales from the **trigger's nearest edge/point** as `transform-origin`; the exit reuses the origin cached on entry. When no trigger can be inferred, the configured fallback applies: **fade only** (default) or **pointer origin**.
 
@@ -18,7 +22,11 @@ Since v1.0.0 the settings panel does a **center-origin scale**: it scales from i
 
 Since v1.1.0 the animation **duration, initial scale, and opacity start** are all configurable (global defaults with per-surface overrides, applied immediately).
 
-Since v2.0.0 the configuration form is embedded in **Plugins**: open the sidebar's Plugins page → `@tak1208/dsh-webui-transition` detail page to configure it.
+Since v2.0.0 the configuration form is embedded in **Plugins**: open the sidebar's Plugins page → open the **Web UI transitions** entry in the list to configure it.
+
+Since v2.1.0 the animation **easing curve** is configurable (global defaults with per-surface overrides, preset buttons plus custom CSS easing); all four semantic surfaces are treated equally and dialogs no longer have a dedicated curve.
+
+Since v2.1.0 the open and close of **menus and lists** can be layered with a **blur**: with a blur radius of 0–40 px, entry goes from that radius to sharp and exit from sharp to that radius; when unset or `0`, no blur frames are produced and the visuals stay exactly as before. The blur applies to menus and lists only — dialogs and masks have neither the field nor a global blur layer.
 
 ## Scope
 
@@ -28,32 +36,35 @@ It only takes over the two surfaces the host does not animate, covering both ent
 | --- | --- | --- | --- |
 | Dropdown menus (including the model menu inside Settings) | `role="menu"` | Scales from the trigger's nearest edge/point (`.98`) + fades in, about 150ms by default, configurable | Reuses the entry origin, mirrored |
 | Settings panel | `role="dialog"` + `data-dsh-transition-origin="center"` (marked by this plugin) | Scales from the panel's own center (`.98`) + fades in (about 220ms by default, configurable), independent of any trigger, always applied | Mirrored |
-| Other `role="dialog"` popover panels (such as the Agent Team board and the context usage panel) | `role="dialog"` (optionally with a mask) | Mask fades in (about 180ms by default, configurable); panel scales from the trigger (`.98`) + fades in (about 220ms by default, configurable) | Mirrored |
+| Other `role="dialog"` popover panels (such as the context usage panel) | `role="dialog"` (optionally with a mask) | Mask fades in (about 180ms by default, configurable); panel scales from the trigger (`.98`) + fades in (about 220ms by default, configurable) | Mirrored |
 
 - **Origin-aware**: the trigger is inferred in priority order — DOM adjacency (submenu / non-portal wrapper) → `aria-controls` → `[aria-expanded="true"][aria-haspopup]` (24px adjacency gate + 1400px distance cap) → most recent pointer target (within 2.5s) → keyboard focus. When nothing can be inferred, the configured fallback applies.
 - **Surface-level origin marker**: a plugin that owns a surface may set `data-dsh-transition-origin="center"` on it; the animation code then **unconditionally** uses the surface's own center as `transform-origin`, skipping trigger inference and the fallback. Currently this plugin marks the settings panel (the marker belongs to the owning plugin; the animation code recognises no host attributes such as `data-shortcut-modal` or `aria-modal`).
 - **Fallback modes**: `Fade only` (default, no geometry at all) or `Pointer origin` (scale from the most recent pointer position); if neither is available it still degrades to fade only.
-- Duration and easing are read from host tokens (`--ds-transition-duration`, `--ds-transition-duration-fast`, `--ds-ease-in-out`) and clamped; the fallbacks are the values above. Animation parameters can be overridden in the settings page (see below).
+- Duration is read from the host tokens (`--ds-transition-duration`, `--ds-transition-duration-fast`) and clamped; easing defaults to `--ds-ease-in-out`. All of these defaults can be overridden in the settings page (see below).
 - The host unmounts these nodes instantly on close, so exit uses a "ghost copy": an `inert` clone is inserted back in place and removed once the animation settles. It intercepts no input and stays out of the accessibility tree.
 - Each element animates once per frame, so duplicate triggers do not replay it.
 
 ## Settings
 
-The configuration form is embedded in the plugin manager: **Plugins (sidebar) → `@tak1208/dsh-webui-transition` → detail page**, between the description and the row list. It has two groups — fallback when no anchor is found and animation parameters:
+The configuration form is embedded in the plugin manager: **Plugins (sidebar) → Web UI transitions → detail page**, below the plugin description.
 
 | Setting | Values | Default | Meaning |
 | --- | --- | --- | --- |
 | Fallback when no anchor is found | `Fade only` / `Pointer origin` | `Fade only` | How a popup enters when its trigger cannot be inferred |
 | Duration | integer 0–1000 ms | Auto | Transition duration; `0` disables transitions for that surface group |
 | Initial scale | 0.5–1.0 (two decimals) | Auto | Start of the entry scale; `1` means no scaling |
-| Opacity start | 0–1.0 (two decimals) | Auto | Start of the entry opacity; `0` means fully transparent |
+| Opacity start | 0–1.0 (two decimals) | Auto | Start of the entry opacity; `0` means fully transparent. Closing always fades to `0` and ignores this value |
+| Blur radius | integer 0–40 px | Auto | Blur radius for menus and lists on enter and exit; `0` or auto means no blur, entry goes from blurred to sharp and exit the other way round. Menus and lists only |
+| Easing curve | a CSS easing keyword / `cubic-bezier(...)` / `steps(...)` | Auto | Transition easing; empty reads the host `--ds-ease-in-out` |
 
 Animation parameters have two layers: **global** and **per surface group** (menus & lists / dialogs / masks; "menus & lists" covers both `role="menu"` and `role="listbox"`).
 
-- **Priority**: surface value → global value → built-in default. An empty surface field follows the global value; an empty global field keeps the previous behaviour: duration from the host token (`--ds-transition-duration` / `--ds-transition-duration-fast`) clamped per surface, scale/opacity from built-in defaults (menus and dialogs 0.98, masks 1; opacity starts at 0).
+- **Priority**: surface value → global value → built-in default. An empty surface field follows the global value; an empty global field keeps the previous behaviour: duration from the host token (`--ds-transition-duration` / `--ds-transition-duration-fast`) clamped per surface, scale/opacity from built-in defaults (menus and dialogs 0.98, masks 1; opacity starts at 0), easing from the host `--ds-ease-in-out`. All four targets are treated equally: dialogs have no dedicated curve. **There is no global blur layer**: the blur radius appears only on the ‘Menus & lists’ target; dialogs and masks have no such field.
 - An explicitly configured duration is validated against 0–1000 ms and does **not** use the per-surface 120–240 ms clamp; `0` disables both enter and exit transitions for that surface group.
 - **Mask exception**: a full-screen mask entering from `scale(<1)` exposes the page edges, so the global scale does not apply to masks (masks stay fixed at 1); only an explicit mask scale overrides that.
-- Leaving a field empty means automatic; commit on blur or Enter; non-numeric input is not written and reverts on blur; the "restore to automatic" button resets one field to automatic.
+- The easing curve has four presets (Linear / Standard / Decelerate / Emphasized) that fill the field in one click; any valid CSS easing can also be typed. Invalid input is not written and reverts on blur.
+- Leaving a field empty means automatic; commit on blur or Enter; non-numeric / invalid easing input is not written and reverts on blur; the "restore to automatic" button resets one field to automatic.
 - `prefers-reduced-motion` outranks settings: when it is on, every transition duration becomes 0.
 - Storage: `localStorage` key `dsh.webui-transition.settings.v1`, JSON such as:
 
@@ -63,10 +74,11 @@ Animation parameters have two layers: **global** and **per surface group** (menu
   "durationMs": null,
   "scaleFrom": 0.96,
   "opacityFrom": null,
+  "easing": null,
   "surfaces": {
-    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null },
-    "dialog": { "durationMs": null, "scaleFrom": null, "opacityFrom": null },
-    "mask": { "durationMs": null, "scaleFrom": null, "opacityFrom": null }
+    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null, "easing": "cubic-bezier(.4, 0, .2, 1)", "blurPx": 6 },
+    "dialog": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null },
+    "mask": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null }
   }
 }
 ```
@@ -81,7 +93,11 @@ Animation parameters have two layers: **global** and **per surface group** (menu
 This repository is a dsh bundle: the root `package.json` declares `dsh.bundle.patch` (the Loader inserts one plugin row) and `dsh.client` (browser half, pointing at the build artifact `client.js`, classic script). The repository is a single package with no workspace dependency.
 Compatible with dsh `0.2.3-alpha.1` and above.
 
-**Install from npm (recommended)**:
+### Install from npm
+
+You can install it by entering `@tak1208/dsh-webui-transition` in DSH's plugin add page.
+
+Or add it from the DSH command line:
 
 ```bash
 dsh plugin --profile web add @tak1208/dsh-webui-transition
@@ -90,7 +106,9 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 
 Uninstall: `dsh plugin --profile web remove @tak1208/dsh-webui-transition`.
 
-**Install from source (during development)**: this repository is a single package (with no workspace dependency), so the repository's absolute path can be installed into a profile directly:
+### Install from source (during development)
+
+This repository is a single package (with no workspace dependency), so the repository's absolute path can be installed into a profile directly:
 
 1. Run `pnpm install && pnpm build` to generate `client.js`;
 2. `dsh plugin --profile web add link:/path/to/dsh-webui-transition`;
@@ -114,15 +132,17 @@ When the system "Reduce motion" setting is on (`prefers-reduced-motion: reduce`)
 
 ## Known Limitations
 
-- Only two semantic surface types: dropdown menus and `role="dialog"` panels (the settings panel, the Agent Team board, and so on). No tab switching, toggles, or indicator bars inside Settings, and no menu pagination.
+- Only two semantic surface types: dropdown menus and `role="dialog"` panels (the settings panel and so on). No tab switching, toggles, or indicator bars inside Settings, and no menu pagination.
 - No platform-native approach (CSS Anchor Positioning / View Transitions / full-rect clip-path morph), no FLIP, and no surfaces inside iframes or Shadow DOM.
 - Apart from the plugin detail page's configuration form (`plugins.bundle.config`), it registers no other slots; the animation side is observation + WAAPI only.
 - Coverage depends on the host's semantic DOM (`role="menu"`, `role="dialog"` + `[data-shortcut-modal="settings"]`); changes to that structure affect coverage.
 - Trigger inference is heuristic: it keeps a 2.5s freshness window, a 24px adjacency gate, and a 1400px distance cap; when it cannot be sure it prefers the fallback over guessing.
 - A glass surface's `backdrop-filter` (such as the menu's `.material` layer) stays blurred throughout the transition: the menu's fade is applied to its direct children and exit ghosts no longer strip `backdrop-filter`, so the page backdrop is sampled for the whole enter/exit animation.
-- When the glass layer lives on a `::before` / `::after` pseudo-element (the Agent Team board in the current host), the plugin animates the pseudo-element's own opacity and keeps only scaling and shadow on the surface, so the blur holds during the animation; where WAAPI's `pseudoElement` option is unsupported (older non-Chromium implementations) that glass layer does not fade, but the blur still holds for the whole transition. Panels whose glass sits on the element itself (such as the context usage panel) keep their existing whole-surface fade.
+- When the glass layer lives on a `::before` / `::after` pseudo-element, the plugin animates the pseudo-element's own opacity and keeps only scaling and shadow on the surface, so the blur holds during the animation; where WAAPI's `pseudoElement` option is unsupported (older non-Chromium implementations) that glass layer does not fade, but the blur still holds for the whole transition. Panels whose glass sits on the element itself (such as the context usage panel) keep their existing whole-surface fade.
 - The menu container's `box-shadow` (the host elevation shadow) fades in/out together with the animation, so there is no "outline-only" frame at the start and no shadow left behind once the content has faded out.
 - If a direct child of the menu carries its own host CSS animation, the plugin briefly overrides its `opacity` (the fill is released when the animation settles); this only affects the edge case where the host animates a child's `opacity`.
+- The open/close blur lands on the **direct child elements** of menus and lists (the layer that already fades: the glass layer itself or a sibling of it), never on the surface element; `filter` would make the surface a backdrop root and break the child glass layer's `backdrop-filter` during the animation. `filter` does not clip, so the blurred pixels spill slightly past the menu's rounded corners; the child's opacity starts low on entry, so the spill fades with it.
+- If a direct child of the host already carries its own `filter`, that property is briefly overridden during the blur animation and released when the animation is cancelled.
 
 ## Architecture and Development
 
@@ -130,16 +150,16 @@ The repository is a single package, one dsh bundle + one client plugin. The sour
 
 - `defs.js` (constants and the `SURFACE_DEFS` surface descriptors)
 - `utils.js` (shared small utilities)
-- `policy.js` (createPolicy: token / reduced-motion / reads settings to compute the final duration and geometry)
+- `policy.js` (createPolicy: token / reduced-motion / reads settings to compute the final duration, geometry, and easing)
 - `tracker.js` (surface state machine and DOM classification)
 - `gate.js` (WAAPI / CSS animation / CSS transition conflict gate)
-- `settings.js` (localStorage settings contract: fallback mode + three animation parameters + per-surface groups, with per-field normalisation and clamping)
-- `settings-page.js` (the React configuration page: `SegmentedControl` fallback mode + `SegmentedTabs` global / per-surface targets + `SettingsValueField` numeric fields)
+- `settings.js` (localStorage settings contract: fallback mode + adjustable parameters (duration / initial scale / opacity start / easing curve, with an extra blur radius for menus and lists) + per-surface groups, with per-field normalisation and clamping)
+- `settings-page.js` (the React configuration page: `SegmentedControl` fallback mode + `SegmentedTabs` global / per-surface targets + `SettingsValueField` numeric fields dispatched by target (menus and lists get an extra blur radius) and the easing field + easing preset buttons)
 - `settings-locale.js` (zh/en copy for the configuration page)
 - `panel-marker.js` (observes `document.body` to mark the settings panel with the center origin)
 - `origin.js` (interaction capture, trigger resolution, and origin geometry)
 - `marker.js` (surface-level center-origin marker contract and center geometry)
-- `frames.js` (pure keyframe functions, including origin-aware geometry, the pseudo-element glass split, and timing overrides)
+- `frames.js` (pure keyframe functions, including origin-aware geometry, the pseudo-element glass split, blur frames, and timing overrides)
 - `runtime.js` (observation, batching, enter animations, and exit ghosts)
 - `browser.js` (the single entry: runtime + configuration page registration + panel marking). The entry is bundled by esbuild to cjs and wrapped in `__ModuleLoader__.load({ id, factory })`, producing the classic script `client.js` at the repository root.
 

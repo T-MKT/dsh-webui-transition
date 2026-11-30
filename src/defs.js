@@ -23,8 +23,8 @@ export const HARD_EXCLUSION =
   ' [role="tooltip"], [role="alert"]';
 
 export const MOTION_MEDIA_QUERY = "(prefers-reduced-motion: reduce)";
+// 仅作宿主缓动 token 的兜底：设置页可覆盖，四个语义面一视同仁。
 export const DEFAULT_EASING = "cubic-bezier(.4, 0, .2, 1)";
-export const DIALOG_EASING = "cubic-bezier(.22, 1, .36, 1)";
 
 // tokens() 缺失时的 token 级 fallback；kind 级 fallback 见 SURFACE_DEFS。
 export const TOKEN_FALLBACK = {
@@ -44,7 +44,6 @@ export const SURFACE_DEFS = {
     maxMs: 160,
     scaleFrom: 0.98,
     opacityFrom: 0,
-    easing: null, // null = 用 --ds-ease-in-out
     splitFade: true, // 透明度下沉到直接元素子级
     animateShadow: true,
   },
@@ -56,7 +55,6 @@ export const SURFACE_DEFS = {
     maxMs: 160,
     scaleFrom: 0.98,
     opacityFrom: 0,
-    easing: null,
     splitFade: true,
     animateShadow: true,
   },
@@ -68,7 +66,6 @@ export const SURFACE_DEFS = {
     maxMs: 240,
     scaleFrom: 0.98,
     opacityFrom: 0,
-    easing: DIALOG_EASING,
     splitFade: false,
     animateShadow: false,
   },
@@ -80,7 +77,6 @@ export const SURFACE_DEFS = {
     maxMs: 220,
     scaleFrom: 1,
     opacityFrom: 0,
-    easing: null,
     splitFade: false,
     animateShadow: false,
   },
