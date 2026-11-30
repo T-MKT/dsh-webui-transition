@@ -332,11 +332,27 @@ function naturalBoxShadow(element, computedStyle = defaultComputedStyle) {
   if (!trimmed || trimmed.toLowerCase() === "none") return null;
   return trimmed;
 }
-function fadeKeyframesFor(direction, opacity, opacityFrom = 0) {
+function blurPxFor(timing) {
+  const source = timing && typeof timing === "object" ? timing : {};
+  return Number.isFinite(source.blurPx) && source.blurPx > 0 ? source.blurPx : 0;
+}
+function withBlur(frames, direction, blurPx) {
+  if (!Array.isArray(frames) || frames.length < 2) return frames;
+  if (!Number.isFinite(blurPx) || blurPx <= 0) return frames;
+  const from = direction === "out" ? "blur(0px)" : "blur(" + px(blurPx) + ")";
+  const to = direction === "out" ? "blur(" + px(blurPx) + ")" : "blur(0px)";
+  const next = frames.map((frame) => Object.assign({}, frame));
+  next[0].filter = from;
+  next[next.length - 1].filter = to;
+  return next;
+}
+function fadeKeyframesFor(direction, opacity, opacityFrom = 0, blurPx = 0) {
   const value = Number.isFinite(opacity) ? opacity : 1;
-  if (direction === "out") return [{ opacity: value }, { opacity: 0 }];
+  if (direction === "out") {
+    return withBlur([{ opacity: value }, { opacity: 0 }], direction, blurPx);
+  }
   const ratio = Number.isFinite(opacityFrom) ? Math.min(1, Math.max(0, opacityFrom)) : 0;
-  return [{ opacity: value * ratio }, { opacity: value }];
+  return withBlur([{ opacity: value * ratio }, { opacity: value }], direction, blurPx);
 }
 function keyframesFor(kind, timing, independentTransforms, boxShadow = null, geometry = null) {
   const def = surfaceDefFor(kind);
@@ -395,6 +411,7 @@ function animationSpecsFor(surface, kind, direction, independentTransforms, opti
   const computedStyle = options && typeof options.computedStyle === "function" ? options.computedStyle : defaultComputedStyle;
   const geometry = options && options.geometry ? options.geometry : null;
   const timing = options && options.timing && typeof options.timing === "object" ? options.timing : null;
+  const blurPx = def.splitFade ? blurPxFor(timing) : 0;
   const pseudoGlass = def.splitFade ? null : pseudoGlassFor(surface, computedStyle);
   const boxShadow = geometry && (def.animateShadow || pseudoGlass !== null) ? naturalBoxShadow(surface, computedStyle) : null;
   if (!def.splitFade && pseudoGlass === null) {
@@ -412,7 +429,8 @@ function animationSpecsFor(surface, kind, direction, independentTransforms, opti
       keyframes: fadeKeyframesFor(
         direction,
         naturalOpacity(child, null, computedStyle),
-        values.opacityFrom
+        values.opacityFrom,
+        blurPx
       )
     });
   }
@@ -431,12 +449,17 @@ function animationSpecsFor(surface, kind, direction, independentTransforms, opti
   const from = out ? 1 : values.opacityFrom;
   const to = out ? 0 : 1;
   if (surfaceFrames.length === 0) {
-    return [{ element: surface, keyframes: [{ opacity: from }, { opacity: to }] }];
+    return [
+      {
+        element: surface,
+        keyframes: withBlur([{ opacity: from }, { opacity: to }], direction, blurPx)
+      }
+    ];
   }
   const frames = surfaceFrames.map((frame) => Object.assign({}, frame));
   frames[0].opacity = from;
   frames[frames.length - 1].opacity = to;
-  return [{ element: surface, keyframes: frames }];
+  return [{ element: surface, keyframes: withBlur(frames, direction, blurPx) }];
 }
 
 // src/gate.js
@@ -1035,7 +1058,8 @@ var SURFACE_SETTING_KEYS = Object.freeze(["menu", "dialog", "mask"]);
 var SETTINGS_RANGES = Object.freeze({
   durationMs: Object.freeze({ min: 0, max: 1e3, decimals: 0 }),
   scaleFrom: Object.freeze({ min: 0.5, max: 1, decimals: 2 }),
-  opacityFrom: Object.freeze({ min: 0, max: 1, decimals: 2 })
+  opacityFrom: Object.freeze({ min: 0, max: 1, decimals: 2 }),
+  blurPx: Object.freeze({ min: 0, max: 40, decimals: 0 })
 });
 var DEFAULT_SETTINGS = Object.freeze({
   fallback: "fade",
@@ -1044,7 +1068,7 @@ var DEFAULT_SETTINGS = Object.freeze({
   opacityFrom: null,
   easing: null,
   surfaces: Object.freeze({
-    menu: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null }),
+    menu: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null, blurPx: null }),
     dialog: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null }),
     mask: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null })
   })
@@ -1053,6 +1077,7 @@ function defaults() {
   const surfaces = {};
   for (const key of SURFACE_SETTING_KEYS) {
     surfaces[key] = { durationMs: null, scaleFrom: null, opacityFrom: null, easing: null };
+    if (key === "menu") surfaces[key].blurPx = null;
   }
   return {
     fallback: DEFAULT_SETTINGS.fallback,
@@ -1069,14 +1094,16 @@ function normalizeNumber(value, range) {
   const factor = 10 ** range.decimals;
   return Math.round(clamped * factor) / factor;
 }
-function normalizeSurfaceGroup(value) {
+function normalizeSurfaceGroup(value, withBlur2) {
   const group = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  return {
+  const normalized = {
     durationMs: normalizeNumber(group.durationMs, SETTINGS_RANGES.durationMs),
     scaleFrom: normalizeNumber(group.scaleFrom, SETTINGS_RANGES.scaleFrom),
     opacityFrom: normalizeNumber(group.opacityFrom, SETTINGS_RANGES.opacityFrom),
     easing: parseEasing(group.easing, null)
   };
+  if (withBlur2) normalized.blurPx = normalizeNumber(group.blurPx, SETTINGS_RANGES.blurPx);
+  return normalized;
 }
 function resolveStorage() {
   try {
@@ -1091,7 +1118,7 @@ function normalizeSettings(value) {
   const surfaces = {};
   const rawSurfaces = source.surfaces && typeof source.surfaces === "object" && !Array.isArray(source.surfaces) ? source.surfaces : {};
   for (const key of SURFACE_SETTING_KEYS) {
-    surfaces[key] = normalizeSurfaceGroup(rawSurfaces[key]);
+    surfaces[key] = normalizeSurfaceGroup(rawSurfaces[key], key === "menu");
   }
   return {
     fallback: FALLBACK_MODES.includes(source.fallback) ? source.fallback : DEFAULT_SETTINGS.fallback,
@@ -1229,7 +1256,9 @@ function createPolicy(options = {}) {
       durationMs: readReducedMotion() ? 0 : duration,
       easing: surface.easing ?? settings.easing ?? snapshot.easing,
       scaleFrom,
-      opacityFrom
+      opacityFrom,
+      // 模糊半径没有全局层：只有 surface（菜单组）可能带该字段。
+      blurPx: surface.blurPx ?? 0
     };
   }
   function subscribe(listener) {
@@ -1961,13 +1990,13 @@ function createTransitionRuntime(options = {}) {
 var NS = "webui-transition";
 var zh = {
   title: "\u8FC7\u6E21\u52A8\u753B",
-  description: "\u53EF\u8C03\u914D\u52A8\u753B\u65F6\u957F\u3001\u521D\u59CB\u7F29\u653E\u3001\u900F\u660E\u5EA6\u8D77\u70B9\u4E0E\u7F13\u52A8\u66F2\u7EBF\u3002",
+  description: "\u53EF\u8C03\u914D\u52A8\u753B\u65F6\u957F\u3001\u521D\u59CB\u7F29\u653E\u3001\u900F\u660E\u5EA6\u8D77\u70B9\u4E0E\u7F13\u52A8\u66F2\u7EBF\uFF1B\u6A21\u7CCA\u534A\u5F84\u53EA\u4F5C\u7528\u4E8E\u83DC\u5355\u4E0E\u5217\u8868\u3002",
   fallbackTitle: "\u65E0\u951A\u70B9\u56DE\u9000\u65B9\u5F0F",
   fallbackFade: "\u4EC5\u6DE1\u5165",
   fallbackPointer: "\u70B9\u51FB\u539F\u70B9",
   hint: "\u4EC5\u6DE1\u5165\uFF1A\u4E0D\u505A\u51E0\u4F55\u52A8\u753B\uFF0C\u53EA\u505A\u900F\u660E\u5EA6\u8FC7\u6E21\u3002\u70B9\u51FB\u539F\u70B9\uFF1A\u4EE5\u6700\u8FD1\u4E00\u6B21\u70B9\u51FB\u7684\u4F4D\u7F6E\u4F5C\u4E3A\u7F29\u653E\u539F\u70B9\u3002",
   paramsTitle: "\u52A8\u753B\u53C2\u6570",
-  paramsHint: "\u5168\u5C40\u9ED8\u8BA4 + \u5206\u8868\u9762\u8986\u76D6\uFF1B\u5206\u8868\u9762\u7559\u7A7A\u5373\u8DDF\u968F\u5168\u5C40\uFF0C\u5168\u5C40\u7559\u7A7A\u5219\u81EA\u52A8\uFF08\u65F6\u957F\u8BFB\u5BBF\u4E3B token\uFF0C\u7F29\u653E/\u900F\u660E\u5EA6\u7528\u5185\u7F6E\u9ED8\u8BA4\uFF0C\u7F13\u52A8\u8BFB\u5BBF\u4E3B token\uFF09\u3002",
+  paramsHint: "\u5168\u5C40\u9ED8\u8BA4 + \u5206\u8868\u9762\u8986\u76D6\uFF1B\u5206\u8868\u9762\u7559\u7A7A\u5373\u8DDF\u968F\u5168\u5C40\uFF0C\u5168\u5C40\u7559\u7A7A\u5219\u81EA\u52A8\uFF08\u65F6\u957F\u8BFB\u5BBF\u4E3B token\uFF0C\u7F29\u653E/\u900F\u660E\u5EA6\u7528\u5185\u7F6E\u9ED8\u8BA4\uFF0C\u7F13\u52A8\u8BFB\u5BBF\u4E3B token\uFF09\uFF1B\u6A21\u7CCA\u534A\u5F84\u53EA\u5728\u83DC\u5355\u4E0E\u5217\u8868\u76EE\u6807\u4E0A\u51FA\u73B0\uFF0C\u6CA1\u6709\u5168\u5C40\u5C42\u3002",
   targetGlobal: "\u5168\u5C40",
   targetMenu: "\u83DC\u5355\u4E0E\u5217\u8868",
   targetDialog: "\u5BF9\u8BDD\u6846",
@@ -1975,6 +2004,7 @@ var zh = {
   duration: "\u52A8\u753B\u65F6\u957F\uFF08\u6BEB\u79D2\uFF09",
   scale: "\u521D\u59CB\u7F29\u653E",
   opacity: "\u900F\u660E\u5EA6\u8D77\u70B9",
+  blur: "\u6A21\u7CCA\u534A\u5F84\uFF08\u50CF\u7D20\uFF09",
   easing: "\u7F13\u52A8\u66F2\u7EBF",
   durationHostHint: "\u7559\u7A7A\u65F6\u8BFB\u53D6\u5BBF\u4E3B\u52A8\u753B\u65F6\u957F token\u3002",
   durationGlobalHint: "\u7559\u7A7A\u65F6\u8DDF\u968F\u5168\u5C40\uFF1B0 \u8868\u793A\u5173\u95ED\u8BE5\u8868\u9762\u7EC4\u7684\u8FC7\u6E21\u52A8\u753B\u3002",
@@ -1983,6 +2013,7 @@ var zh = {
   scaleMaskHint: "\u906E\u7F69\u9ED8\u8BA4\u56FA\u5B9A\u4E3A 1\uFF08\u5168\u5C40\u7F29\u653E\u4E0D\u4F5C\u7528\u4E8E\u906E\u7F69\uFF09\uFF0C\u7559\u7A7A\u65F6\u8DDF\u968F\u9ED8\u8BA4\u3002",
   opacityDefaultHint: "\u7559\u7A7A\u65F6\u4F7F\u7528\u5185\u7F6E\u9ED8\u8BA4 0\uFF1B\u53EA\u5F71\u54CD\u5165\u573A\uFF0C\u5173\u95ED\u52A8\u753B\u59CB\u7EC8\u6DE1\u5230 0\u3002",
   opacityGlobalHint: "\u7559\u7A7A\u65F6\u8DDF\u968F\u5168\u5C40\u900F\u660E\u5EA6\uFF1B\u53EA\u5F71\u54CD\u5165\u573A\uFF0C\u5173\u95ED\u52A8\u753B\u59CB\u7EC8\u6DE1\u5230 0\u3002",
+  blurHint: "\u53EA\u4F5C\u7528\u4E8E\u83DC\u5355\u4E0E\u5217\u8868\uFF1B\u7559\u7A7A\u6216 0 \u8868\u793A\u4E0D\u505A\u6A21\u7CCA\u52A8\u753B\u3002\u5165\u573A\u4ECE\u8BE5\u534A\u5F84\u8FC7\u6E21\u5230\u6E05\u6670\uFF0C\u9000\u573A\u4ECE\u6E05\u6670\u8FC7\u6E21\u5230\u8BE5\u534A\u5F84\u3002",
   easingHostHint: "\u7559\u7A7A\u65F6\u8BFB\u53D6\u5BBF\u4E3B\u7F13\u52A8 token\uFF08--ds-ease-in-out\uFF09\uFF1B\u53EF\u586B linear\u3001ease-out\u3001cubic-bezier(.4, 0, .2, 1) \u7B49\u3002",
   easingGlobalHint: "\u7559\u7A7A\u65F6\u8DDF\u968F\u5168\u5C40\u7F13\u52A8\u66F2\u7EBF\u3002",
   easingPresetLinear: "\u7EBF\u6027",
@@ -1997,13 +2028,13 @@ var zh = {
 };
 var en = {
   title: "Transitions",
-  description: "Tune animation duration, initial scale, opacity start, and easing curve.",
+  description: "Tune animation duration, initial scale, opacity start, and easing curve; the blur radius applies only to menus and lists.",
   fallbackTitle: "Fallback when no anchor",
   fallbackFade: "Fade only",
   fallbackPointer: "Pointer origin",
   hint: "Fade only: no geometric animation, opacity only. Pointer origin: scale from the most recent pointer position.",
   paramsTitle: "Animation parameters",
-  paramsHint: "Global defaults with per-surface overrides. A surface field left empty follows the global value; a global field left empty is automatic (duration and easing from the host tokens, scale/opacity from built-in defaults).",
+  paramsHint: "Global defaults with per-surface overrides. A surface field left empty follows the global value; a global field left empty is automatic (duration and easing from the host tokens, scale/opacity from built-in defaults). The blur radius only appears on the Menus & lists target and has no global level.",
   targetGlobal: "Global",
   targetMenu: "Menus & lists",
   targetDialog: "Dialogs",
@@ -2011,6 +2042,7 @@ var en = {
   duration: "Duration (ms)",
   scale: "Initial scale",
   opacity: "Opacity start",
+  blur: "Blur radius (px)",
   easing: "Easing curve",
   durationHostHint: "Leave empty to read the host's animation duration token.",
   durationGlobalHint: "Leave empty to follow the global value; 0 disables the transition for this surface group.",
@@ -2019,6 +2051,7 @@ var en = {
   scaleMaskHint: "Masks are fixed at 1 by default (the global scale does not apply to masks); leave empty to use that default.",
   opacityDefaultHint: "Leave empty to use the built-in default of 0; entry only, closing always fades to 0.",
   opacityGlobalHint: "Leave empty to follow the global opacity; entry only, closing always fades to 0.",
+  blurHint: "Applies only to menus and lists; leave empty or 0 for no blur animation. Entry goes from this radius to sharp, closing from sharp to this radius.",
   easingHostHint: "Leave empty to read the host easing token (--ds-ease-in-out); accepts linear, ease-out, cubic-bezier(.4, 0, .2, 1), and more.",
   easingGlobalHint: "Leave empty to follow the global easing curve.",
   easingPresetLinear: "Linear",
@@ -2038,7 +2071,12 @@ var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primit
 var { useEffect, useState } = import_react.default;
 var TARGETS = ["global", "menu", "dialog", "mask"];
 var PARAMS = ["durationMs", "scaleFrom", "opacityFrom"];
-var FIELDS = [...PARAMS, "easing"];
+var FIELDS_BY_TARGET = {
+  global: [...PARAMS, "easing"],
+  menu: [...PARAMS, "blurPx", "easing"],
+  dialog: [...PARAMS, "easing"],
+  mask: [...PARAMS, "easing"]
+};
 var EASING_PRESETS = Object.freeze([
   Object.freeze({ key: "linear", value: "linear" }),
   Object.freeze({ key: "standard", value: "cubic-bezier(.4, 0, .2, 1)" }),
@@ -2061,6 +2099,7 @@ var PARAM_LABEL_KEYS = {
   durationMs: "duration",
   scaleFrom: "scale",
   opacityFrom: "opacity",
+  blurPx: "blur",
   easing: "easing"
 };
 var containerStyle = {
@@ -2123,7 +2162,7 @@ function storedValue(settings, target, param) {
 function draftsFrom(settings) {
   const drafts = {};
   for (const target of TARGETS) {
-    for (const param of FIELDS) {
+    for (const param of FIELDS_BY_TARGET[target]) {
       drafts[fieldKey(target, param)] = textFor(storedValue(settings, target, param));
     }
   }
@@ -2143,6 +2182,7 @@ function withValue(settings, target, param, value) {
   return normalizeSettings({ ...settings, surfaces });
 }
 function hintKeyFor(target, param) {
+  if (param === "blurPx") return "blurHint";
   if (param === "durationMs") {
     return target === "global" ? "durationHostHint" : "durationGlobalHint";
   }
@@ -2273,7 +2313,7 @@ function createSettingsPage({ readSettings: readSettings2, writeSettings: writeS
       id: "dsh-webui-transition-target-" + value,
       panelId: "dsh-webui-transition-panel-" + value
     }));
-    const fields = FIELDS.map((param) => {
+    const fields = FIELDS_BY_TARGET[target].map((param) => {
       const key = fieldKey(target, param);
       const value = storedValue(settings, target, param);
       return import_react.default.createElement(
@@ -2292,7 +2332,7 @@ function createSettingsPage({ readSettings: readSettings2, writeSettings: writeS
           id: "dsh-webui-transition-" + target + "-" + param,
           label: t(PARAM_LABEL_KEYS[param]),
           hint: t(hintKeyFor(target, param)),
-          numeric: param === "durationMs",
+          numeric: param === "durationMs" || param === "blurPx",
           placeholder: t("auto"),
           text: drafts[key] === void 0 ? "" : drafts[key],
           overridden: value !== null,

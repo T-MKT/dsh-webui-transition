@@ -9,7 +9,8 @@
  * 以及全部清理函数可执行且完成退订。
  *
  * 依据：.plan/v0.2.0/plan-b-rewrite.md §5.6；
- * 设置并入单一插件见 .agents/plan/v1.2.0/plugin-page-config.md §2.3 / §3.2.2。
+ * 设置并入单一插件见 .agents/plan/v1.2.0/plugin-page-config.md §2.3 / §3.2.2；
+ * 模糊字段 locale key 见 .agents/plan/v2.1.0/blur.md §3.3.1（Agent C）。
  */
 
 import assert from "node:assert/strict";
@@ -36,6 +37,8 @@ const EXPECTED_EXPORTS = [...FACTORY_NAMES, ...KEYFRAME_NAMES, "inject", "apply"
 // locale 字典的冻结 key 集合：原设置插件字典去掉只服务于 Settings 侧栏的 nav。
 const LOCALE_KEYS = [
   "auto",
+  "blur",
+  "blurHint",
   "custom",
   "description",
   "duration",

@@ -26,6 +26,8 @@ Since v2.0.0 the configuration form is embedded in **Plugins**: open the sidebar
 
 Since v2.1.0 the animation **easing curve** is configurable (global defaults with per-surface overrides, preset buttons plus custom CSS easing); all four semantic surfaces are treated equally and dialogs no longer have a dedicated curve.
 
+Since v2.1.0 the open and close of **menus and lists** can be layered with a **blur**: with a blur radius of 0–40 px, entry goes from that radius to sharp and exit from sharp to that radius; when unset or `0`, no blur frames are produced and the visuals stay exactly as before. The blur applies to menus and lists only — dialogs and masks have neither the field nor a global blur layer.
+
 ## Scope
 
 It only takes over the two surfaces the host does not animate, covering both enter and exit:
@@ -53,11 +55,12 @@ The configuration form is embedded in the plugin manager: **Plugins (sidebar) �
 | Duration | integer 0–1000 ms | Auto | Transition duration; `0` disables transitions for that surface group |
 | Initial scale | 0.5–1.0 (two decimals) | Auto | Start of the entry scale; `1` means no scaling |
 | Opacity start | 0–1.0 (two decimals) | Auto | Start of the entry opacity; `0` means fully transparent. Closing always fades to `0` and ignores this value |
+| Blur radius | integer 0–40 px | Auto | Blur radius for menus and lists on enter and exit; `0` or auto means no blur, entry goes from blurred to sharp and exit the other way round. Menus and lists only |
 | Easing curve | a CSS easing keyword / `cubic-bezier(...)` / `steps(...)` | Auto | Transition easing; empty reads the host `--ds-ease-in-out` |
 
 Animation parameters have two layers: **global** and **per surface group** (menus & lists / dialogs / masks; "menus & lists" covers both `role="menu"` and `role="listbox"`).
 
-- **Priority**: surface value → global value → built-in default. An empty surface field follows the global value; an empty global field keeps the previous behaviour: duration from the host token (`--ds-transition-duration` / `--ds-transition-duration-fast`) clamped per surface, scale/opacity from built-in defaults (menus and dialogs 0.98, masks 1; opacity starts at 0), easing from the host `--ds-ease-in-out`. All four targets are treated equally: dialogs have no dedicated curve.
+- **Priority**: surface value → global value → built-in default. An empty surface field follows the global value; an empty global field keeps the previous behaviour: duration from the host token (`--ds-transition-duration` / `--ds-transition-duration-fast`) clamped per surface, scale/opacity from built-in defaults (menus and dialogs 0.98, masks 1; opacity starts at 0), easing from the host `--ds-ease-in-out`. All four targets are treated equally: dialogs have no dedicated curve. **There is no global blur layer**: the blur radius appears only on the ‘Menus & lists’ target; dialogs and masks have no such field.
 - An explicitly configured duration is validated against 0–1000 ms and does **not** use the per-surface 120–240 ms clamp; `0` disables both enter and exit transitions for that surface group.
 - **Mask exception**: a full-screen mask entering from `scale(<1)` exposes the page edges, so the global scale does not apply to masks (masks stay fixed at 1); only an explicit mask scale overrides that.
 - The easing curve has four presets (Linear / Standard / Decelerate / Emphasized) that fill the field in one click; any valid CSS easing can also be typed. Invalid input is not written and reverts on blur.
@@ -73,7 +76,7 @@ Animation parameters have two layers: **global** and **per surface group** (menu
   "opacityFrom": null,
   "easing": null,
   "surfaces": {
-    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null, "easing": "cubic-bezier(.4, 0, .2, 1)" },
+    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null, "easing": "cubic-bezier(.4, 0, .2, 1)", "blurPx": 6 },
     "dialog": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null },
     "mask": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null }
   }
@@ -138,6 +141,8 @@ When the system "Reduce motion" setting is on (`prefers-reduced-motion: reduce`)
 - When the glass layer lives on a `::before` / `::after` pseudo-element, the plugin animates the pseudo-element's own opacity and keeps only scaling and shadow on the surface, so the blur holds during the animation; where WAAPI's `pseudoElement` option is unsupported (older non-Chromium implementations) that glass layer does not fade, but the blur still holds for the whole transition. Panels whose glass sits on the element itself (such as the context usage panel) keep their existing whole-surface fade.
 - The menu container's `box-shadow` (the host elevation shadow) fades in/out together with the animation, so there is no "outline-only" frame at the start and no shadow left behind once the content has faded out.
 - If a direct child of the menu carries its own host CSS animation, the plugin briefly overrides its `opacity` (the fill is released when the animation settles); this only affects the edge case where the host animates a child's `opacity`.
+- The open/close blur lands on the **direct child elements** of menus and lists (the layer that already fades: the glass layer itself or a sibling of it), never on the surface element; `filter` would make the surface a backdrop root and break the child glass layer's `backdrop-filter` during the animation. `filter` does not clip, so the blurred pixels spill slightly past the menu's rounded corners; the child's opacity starts low on entry, so the spill fades with it.
+- If a direct child of the host already carries its own `filter`, that property is briefly overridden during the blur animation and released when the animation is cancelled.
 
 ## Architecture and Development
 
@@ -148,13 +153,13 @@ The repository is a single package, one dsh bundle + one client plugin. The sour
 - `policy.js` (createPolicy: token / reduced-motion / reads settings to compute the final duration, geometry, and easing)
 - `tracker.js` (surface state machine and DOM classification)
 - `gate.js` (WAAPI / CSS animation / CSS transition conflict gate)
-- `settings.js` (localStorage settings contract: fallback mode + four animation parameters (duration / initial scale / opacity start / easing curve) + per-surface groups, with per-field normalisation and clamping)
-- `settings-page.js` (the React configuration page: `SegmentedControl` fallback mode + `SegmentedTabs` global / per-surface targets + `SettingsValueField` numeric fields and the easing field + easing preset buttons)
+- `settings.js` (localStorage settings contract: fallback mode + adjustable parameters (duration / initial scale / opacity start / easing curve, with an extra blur radius for menus and lists) + per-surface groups, with per-field normalisation and clamping)
+- `settings-page.js` (the React configuration page: `SegmentedControl` fallback mode + `SegmentedTabs` global / per-surface targets + `SettingsValueField` numeric fields dispatched by target (menus and lists get an extra blur radius) and the easing field + easing preset buttons)
 - `settings-locale.js` (zh/en copy for the configuration page)
 - `panel-marker.js` (observes `document.body` to mark the settings panel with the center origin)
 - `origin.js` (interaction capture, trigger resolution, and origin geometry)
 - `marker.js` (surface-level center-origin marker contract and center geometry)
-- `frames.js` (pure keyframe functions, including origin-aware geometry, the pseudo-element glass split, and timing overrides)
+- `frames.js` (pure keyframe functions, including origin-aware geometry, the pseudo-element glass split, blur frames, and timing overrides)
 - `runtime.js` (observation, batching, enter animations, and exit ghosts)
 - `browser.js` (the single entry: runtime + configuration page registration + panel marking). The entry is bundled by esbuild to cjs and wrapped in `__ModuleLoader__.load({ id, factory })`, producing the classic script `client.js` at the repository root.
 

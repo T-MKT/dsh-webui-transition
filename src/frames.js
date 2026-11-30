@@ -14,6 +14,9 @@
  * v0.3.0 追加「原点感知」几何（.agents/plan/v0.3.0/origin-aware-and-settings.md §3.3）：
  * 几何帧接受 `geometry = { originX, originY }`，写 `transformOrigin` 与缩放；
  * geometry 为空时不做表面几何动画（仅淡入）。
+ *
+ * v2.1.0 追加「开合模糊」（.agents/plan/v2.1.0/blur.md §3.2.2）：只有 splitFade 表面
+ * （菜单与列表）把 `timing.blurPx` 挂到直接元素子级的淡入淡出帧上，共同驱动 opacity 与 filter。
  */
 
 import { SURFACE_DEFS } from "./defs.js";
@@ -140,14 +143,36 @@ function naturalBoxShadow(element, computedStyle = defaultComputedStyle) {
   return trimmed;
 }
 
+// 模糊半径（px）：timing.blurPx 非有限数 / ≤0 → 0（不写 filter 帧，视觉与之前一致）。
+function blurPxFor(timing) {
+  const source = timing && typeof timing === "object" ? timing : {};
+  return Number.isFinite(source.blurPx) && source.blurPx > 0 ? source.blurPx : 0;
+}
+
+// 给一对关键帧挂 filter：入场首帧 blur(Npx) → 末帧 blur(0px)，退场镜像。
+// blurPx ≤ 0 或帧数 < 2 时原样返回（不写 filter 键）。
+function withBlur(frames, direction, blurPx) {
+  if (!Array.isArray(frames) || frames.length < 2) return frames;
+  if (!Number.isFinite(blurPx) || blurPx <= 0) return frames;
+  const from = direction === "out" ? "blur(0px)" : "blur(" + px(blurPx) + ")";
+  const to = direction === "out" ? "blur(" + px(blurPx) + ")" : "blur(0px)";
+  const next = frames.map((frame) => Object.assign({}, frame));
+  next[0].filter = from;
+  next[next.length - 1].filter = to;
+  return next;
+}
+
 // 淡入 / 淡出关键帧：'in' 从起点到自然值，'out' 从自然值到 0。
 // 起点是自然值的比例（opacityFrom ∈ [0,1]，缺省 0 = 从完全透明开始，与 v1.0.0 一致），
 // 只作用于入场；退场终点恒为 0——停在 0.x 会留下半透明残影，用户无法得知该值还兼作终点。
-export function fadeKeyframesFor(direction, opacity, opacityFrom = 0) {
+// blurPx > 0 时同一对帧再带 filter（入场模糊 → 清晰，退场镜像）。
+export function fadeKeyframesFor(direction, opacity, opacityFrom = 0, blurPx = 0) {
   const value = Number.isFinite(opacity) ? opacity : 1;
-  if (direction === "out") return [{ opacity: value }, { opacity: 0 }];
+  if (direction === "out") {
+    return withBlur([{ opacity: value }, { opacity: 0 }], direction, blurPx);
+  }
   const ratio = Number.isFinite(opacityFrom) ? Math.min(1, Math.max(0, opacityFrom)) : 0;
-  return [{ opacity: value * ratio }, { opacity: value }];
+  return withBlur([{ opacity: value * ratio }, { opacity: value }], direction, blurPx);
 }
 
 // 入场关键帧（§3.6 + v0.3.0 原点感知）：
@@ -212,8 +237,9 @@ export function exitKeyframesFor(kind, timing, independentTransforms, boxShadow 
 
 // 把一个表面拆成若干条 WAAPI 动画规格（§3.6 + v0.2.0 伪元素玻璃 + v0.3.0 原点感知）：
 // - splitFade 表面：表面几何/阴影一条（geometry 非空时）+ 每个直接元素子级一条
-//   opacity（入场 opacityFrom → 自然值，退场自然值 → 0）；无直接元素子级时回退为
-//   「表面整体」（opacity 并入表面帧；无几何帧时单独 opacity 帧）。
+//   opacity（入场 opacityFrom → 自然值，退场自然值 → 0；blurPx > 0 时同一对帧带 filter）；
+//   无直接元素子级时回退为「表面整体」（opacity 并入表面帧；无几何帧时单独 opacity 帧，
+//   同样带 filter）。
 // - 伪元素玻璃表面（非 splitFade 且玻璃在 ::before/::after）：同 splitFade 的拆分，
 //   另加伪元素自身 opacity 规格（带 pseudoElement 字段，由 runtime 播放）。
 // - 非 splitFade 表面（玻璃在自身或不是玻璃）：仅表面整体一条。
@@ -229,6 +255,8 @@ export function animationSpecsFor(surface, kind, direction, independentTransform
   const geometry = options && options.geometry ? options.geometry : null;
   // v1.1.0：policy.timing 提供缩放/透明度起点时直接用它；缺省回退 SURFACE_DEFS。
   const timing = options && options.timing && typeof options.timing === "object" ? options.timing : null;
+  // v2.1.0：模糊只作用于 splitFade 表面（菜单与列表），其它 surface 恒 0。
+  const blurPx = def.splitFade ? blurPxFor(timing) : 0;
   // 只有「整体 opacity 动画」的表面才需要伪元素玻璃检测（splitFade 表面本就不动画自身 opacity）。
   const pseudoGlass = def.splitFade ? null : pseudoGlassFor(surface, computedStyle);
   const boxShadow =
@@ -255,6 +283,7 @@ export function animationSpecsFor(surface, kind, direction, independentTransform
         direction,
         naturalOpacity(child, null, computedStyle),
         values.opacityFrom,
+        blurPx,
       ),
     });
   }
@@ -275,10 +304,15 @@ export function animationSpecsFor(surface, kind, direction, independentTransform
   const from = out ? 1 : values.opacityFrom;
   const to = out ? 0 : 1;
   if (surfaceFrames.length === 0) {
-    return [{ element: surface, keyframes: [{ opacity: from }, { opacity: to }] }];
+    return [
+      {
+        element: surface,
+        keyframes: withBlur([{ opacity: from }, { opacity: to }], direction, blurPx),
+      },
+    ];
   }
   const frames = surfaceFrames.map((frame) => Object.assign({}, frame));
   frames[0].opacity = from;
   frames[frames.length - 1].opacity = to;
-  return [{ element: surface, keyframes: frames }];
+  return [{ element: surface, keyframes: withBlur(frames, direction, blurPx) }];
 }

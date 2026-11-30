@@ -7,6 +7,7 @@
  * v1.1.0 起 `timing(kind)` 是「设置 → 最终参数」的唯一收口：每次调用读取最新设置快照，
  * 按「分表面 → 全局 → token / SURFACE_DEFS」算出 durationMs / scaleFrom / opacityFrom。
  * v2.1.0 起缓动曲线也走同一条链路（四个 kind 一视同仁，不再有对话框专属缓动）。
+ * v2.1.0 起 blurPx 由同一处收口：只有菜单组带该字段，listbox 共用菜单组，dialog / mask 恒 0。
  * 设置缺省（全 null）时行为与 v1.0.0 完全一致。
  */
 
@@ -142,6 +143,8 @@ export function createPolicy(options = {}) {
       easing: surface.easing ?? settings.easing ?? snapshot.easing,
       scaleFrom: scaleFrom,
       opacityFrom: opacityFrom,
+      // 模糊半径没有全局层：只有 surface（菜单组）可能带该字段。
+      blurPx: surface.blurPx ?? 0,
     };
   }
 

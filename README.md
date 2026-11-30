@@ -26,6 +26,8 @@ v2.0.0 起设置表单内嵌在**插件管理**：打开左侧栏“插件”页
 
 v2.1.0 起动画**缓动曲线**可调配（全局默认 + 按表面组覆盖，预设按钮 + 自定义 CSS 缓动）；四个语义面一视同仁，对话框不再有专属曲线。
 
+v2.1.0 起**菜单与列表**的开合可叠加**模糊**：设置 0–40 像素的模糊半径后，入场从该半径过渡到清晰、退场从清晰过渡到该半径；未设置或为 `0` 时不产生任何模糊帧，视觉与之前完全一致。模糊只作用于菜单与列表，对话框与遮罩没有该字段、也没有全局模糊层。
+
 ## 效果范围
 
 只接管宿主本来没有动效的两处表面，入场与退场都做：
@@ -53,11 +55,12 @@ v2.1.0 起动画**缓动曲线**可调配（全局默认 + 按表面组覆盖，
 | 动画时长 | 0–1000 毫秒整数 | 自动 | 过渡时长；`0` 表示关闭该表面组的过渡动画 |
 | 初始缩放 | 0.5–1.0（两位小数） | 自动 | 入场缩放的起点；`1` 表示不做缩放 |
 | 透明度起点 | 0–1.0（两位小数） | 自动 | 入场透明度的起点；`0` 表示从完全透明开始。退场始终淡到 `0`，不受该值影响 |
+| 模糊半径 | 0–40 像素整数 | 自动 | 菜单与列表开合时的模糊半径；`0` 或自动表示不模糊，入场从模糊过渡到清晰、退场反之。只作用于菜单与列表 |
 | 缓动曲线 | CSS 缓动关键字 / `cubic-bezier(...)` / `steps(...)` | 自动 | 过渡的缓动曲线；留空时读宿主 `--ds-ease-in-out` |
 
 动画参数分两层：**全局**与**分表面组**（菜单与列表 / 对话框 / 遮罩；「菜单与列表」同时作用于 `role="menu"` 与 `role="listbox"`）。
 
-- **优先级**：分表面值 → 全局值 → 内置默认。分表面留空即跟随全局；全局留空则沿用原有行为：时长读宿主 token（`--ds-transition-duration` / `--ds-transition-duration-fast`）并按各表面区间 clamp，缩放/透明度用内置默认（菜单与对话框 0.98、遮罩 1；透明度均从 0 开始），缓动读宿主 `--ds-ease-in-out`。四个目标一视同仁：对话框没有专属曲线。
+- **优先级**：分表面值 → 全局值 → 内置默认。分表面留空即跟随全局；全局留空则沿用原有行为：时长读宿主 token（`--ds-transition-duration` / `--ds-transition-duration-fast`）并按各表面区间 clamp，缩放/透明度用内置默认（菜单与对话框 0.98、遮罩 1；透明度均从 0 开始），缓动读宿主 `--ds-ease-in-out`。四个目标一视同仁：对话框没有专属曲线。**模糊半径没有全局层**：它只出现在‘菜单与列表’目标上，对话框与遮罩没有该字段。
 - 用户显式设置的时长按 0–1000ms 校验，**不套用**各表面原有的 120–240ms 区间 clamp；`0` 表示该表面组入场与退场都不播过渡。
 - **遮罩例外**：全屏遮罩从 `scale(<1)` 入场会露出页面边缘，因此全局缩放不作用于遮罩（遮罩默认固定 1）；只有显式设置「遮罩」的缩放才生效。
 - 缓动曲线可点四个预设（线性 / 标准 / 减速 / 强调）一键填入，也可手写任意合法 CSS 缓动；非法输入不写入并在失焦时回退。
@@ -73,7 +76,7 @@ v2.1.0 起动画**缓动曲线**可调配（全局默认 + 按表面组覆盖，
   "opacityFrom": null,
   "easing": null,
   "surfaces": {
-    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null, "easing": "cubic-bezier(.4, 0, .2, 1)" },
+    "menu": { "durationMs": 120, "scaleFrom": null, "opacityFrom": null, "easing": "cubic-bezier(.4, 0, .2, 1)", "blurPx": 6 },
     "dialog": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null },
     "mask": { "durationMs": null, "scaleFrom": null, "opacityFrom": null, "easing": null }
   }
@@ -138,6 +141,8 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 - 玻璃层在 `::before` / `::after` 伪元素上的表面：插件改为动画伪元素自身的 opacity、表面只做缩放与阴影，因此动画期间模糊保持；浏览器不支持 WAAPI `pseudoElement` 选项时（Chrome/Edge 之外的旧实现），该玻璃层不参与淡入淡出，但模糊仍全程有效。玻璃层在元素自身上的面板（如上下文用量面板）维持原有的整体淡入。
 - 菜单容器的 `box-shadow`（宿主 elevation 阴影）随动画同步淡入/淡出，不会先出现「只有阴影的轮廓」，也不会在内容淡完后残留阴影。
 - 菜单的直接子元素若自带宿主 CSS animation，插件会短暂覆盖其 `opacity`（动画结束即释放填充态）；只影响宿主在子元素上已有 `opacity` 动画的极端情况。
+- 开合模糊落在菜单与列表的**直接元素子级**（承担淡入淡出的那层：玻璃层本身或玻璃层的兄弟），不落在表面元素上；`filter` 会让表面成为 backdrop root，导致子级玻璃的 `backdrop-filter` 在动画期间失效。`filter` 不裁剪，模糊像素会略微溢出菜单圆角，入场时子级透明度从低值开始，溢出随透明度一起减弱。
+- 宿主某个直接子级自带 `filter` 时，模糊动画期间该属性会被临时覆盖，动画结束随取消动画释放。
 
 ## 实现架构与开发
 
@@ -148,13 +153,13 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 - `policy.js`（createPolicy：token / reduced-motion / 读取设置计算最终时长、几何参数与缓动）
 - `tracker.js`（表面状态机与 DOM 分类）
 - `gate.js`（WAAPI / CSS animation / CSS transition 冲突门卫）
-- `settings.js`（localStorage 设置契约：回退方式 + 四个可调参数（时长 / 初始缩放 / 透明度起点 / 缓动曲线）+ 分表面组，逐字段清洗与 clamp）
-- `settings-page.js`（React 配置页：`SegmentedControl` 回退方式 + `SegmentedTabs` 全局 / 分表面目标 + `SettingsValueField` 三个数字字段与缓动字段 + 缓动预设按钮）
+- `settings.js`（localStorage 设置契约：回退方式 + 可调参数（时长 / 初始缩放 / 透明度起点 / 缓动曲线，菜单与列表另有模糊半径）+ 分表面组，逐字段清洗与 clamp）
+- `settings-page.js`（React 配置页：`SegmentedControl` 回退方式 + `SegmentedTabs` 全局 / 分表面目标 + `SettingsValueField` 数字字段（按目标分派，菜单与列表多一个模糊半径）与缓动字段 + 缓动预设按钮）
 - `settings-locale.js`（配置页 zh/en 文案）
 - `panel-marker.js`（观察 `document.body` 给设置面板打中心原点标记）
 - `origin.js`（交互捕获、触发源解析与 origin 几何）
 - `marker.js`（表面级中心原点标记契约与中心几何）
-- `frames.js`（纯关键帧函数，含原点感知几何、伪元素玻璃拆分与 timing 覆盖）
+- `frames.js`（纯关键帧函数，含原点感知几何、伪元素玻璃拆分、模糊帧与 timing 覆盖）
 - `runtime.js`（观察、批量、入场与退场幽灵）
 - `browser.js`（唯一入口：运行时 + 配置页注册 + 打标）。入口经 esbuild 打成 cjs，再包进 `__ModuleLoader__.load({ id, factory })`，产出根目录的 classic script `client.js`。
 

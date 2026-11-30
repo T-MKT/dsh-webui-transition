@@ -8,7 +8,8 @@
  *
  * 依据：.agents/plan/v0.3.0/origin-aware-and-settings.md §2.4 / §3.6.1；
  * 动画参数字段见 .agents/plan/v1.1.0/animation-params.md §2.5 / §3.3.1 Agent B；
- * 缓动曲线字段与预设按钮见 .agents/plan/v2.1.0/custom-easing.md §2.5 / §3.3.1 Agent B。
+ * 缓动曲线字段与预设按钮见 .agents/plan/v2.1.0/custom-easing.md §2.5 / §3.3.1 Agent B；
+ * 菜单与列表的模糊半径字段见 .agents/plan/v2.1.0/blur.md §2.5 / §3.3.1 Agent B。
  */
 
 import assert from "node:assert/strict";
@@ -144,6 +145,7 @@ const CONTRACT_PRESETS = [
   { key: "emphasized", value: "cubic-bezier(.22, 1, .36, 1)" },
 ];
 const EASING = "cubic-bezier(.4, 0, .2, 1)";
+const MENU_BLUR_ID = "dsh-webui-transition-menu-blurPx";
 
 const act = React.act;
 const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
@@ -738,6 +740,251 @@ describe("createSettingsPage：缓动曲线", () => {
 
       assert.deepEqual(harness.writes, [], "切换目标不应写设置");
       assert.deepEqual(harness.emits, [], "切换目标不应广播设置");
+    } finally {
+      await unmount(harness);
+    }
+  });
+});
+
+describe("createSettingsPage：菜单模糊半径字段", () => {
+  test("菜单目标渲染五个字段：动画时长 → 初始缩放 → 透明度起点 → 模糊半径 → 缓动曲线", async () => {
+    const harness = createHarness();
+    try {
+      await renderPage(harness);
+      await clickTarget(harness, "menu");
+
+      assert.deepEqual(
+        [...harness.container.querySelectorAll('[data-testid="value-field"]')].map((node) =>
+          node.getAttribute("data-id"),
+        ),
+        [
+          "dsh-webui-transition-menu-durationMs",
+          "dsh-webui-transition-menu-scaleFrom",
+          "dsh-webui-transition-menu-opacityFrom",
+          MENU_BLUR_ID,
+          "dsh-webui-transition-menu-easing",
+        ],
+        "模糊半径在透明度起点与缓动曲线之间",
+      );
+      assert.equal(
+        harness.container.querySelectorAll('[data-testid="value-field"]').length,
+        5,
+        "菜单目标共五个字段",
+      );
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("模糊字段：label / hint / placeholder / 默认空串且无徽标", async () => {
+    const harness = createHarness();
+    try {
+      await renderPage(harness);
+      await clickTarget(harness, "menu");
+
+      assert.equal(fieldLabelText(harness, MENU_BLUR_ID), "blur");
+      assert.equal(hintText(harness, MENU_BLUR_ID), "blurHint");
+      assert.equal(field(harness, MENU_BLUR_ID).getAttribute("placeholder"), "auto");
+      assert.equal(field(harness, MENU_BLUR_ID).value, "", "默认自动 = 空串");
+      assert.equal(
+        valueField(harness, MENU_BLUR_ID).querySelector('[data-testid="overridden"]'),
+        null,
+        "自动值不显示「已自定义」徽标",
+      );
+      assert.equal(
+        valueField(harness, MENU_BLUR_ID).querySelector('[data-testid="reset"]'),
+        null,
+        "自动值不显示「改为自动」按钮",
+      );
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("全局 / 对话框 / 遮罩三个目标不渲染模糊字段", async () => {
+    const harness = createHarness();
+    try {
+      await renderPage(harness);
+
+      const assertNoBlur = (target) => {
+        assert.deepEqual(
+          [...harness.container.querySelectorAll('[data-testid="value-field"]')].map((node) =>
+            node.getAttribute("data-id"),
+          ),
+          [
+            "dsh-webui-transition-" + target + "-durationMs",
+            "dsh-webui-transition-" + target + "-scaleFrom",
+            "dsh-webui-transition-" + target + "-opacityFrom",
+            "dsh-webui-transition-" + target + "-easing",
+          ],
+          `${target} 仍是四个字段，不含模糊半径`,
+        );
+        assert.equal(
+          harness.container.querySelector("#dsh-webui-transition-" + target + "-blurPx"),
+          null,
+          `${target} 不得渲染模糊字段`,
+        );
+      };
+
+      assertNoBlur("global");
+      await clickTarget(harness, "dialog");
+      assertNoBlur("dialog");
+      await clickTarget(harness, "mask");
+      assertNoBlur("mask");
+
+      assert.deepEqual(harness.writes, [], "查看目标不写设置");
+      assert.deepEqual(harness.emits, [], "查看目标不广播设置");
+    } finally {
+      await unmount(harness);
+    }
+  });
+});
+
+describe("createSettingsPage：模糊半径提交", () => {
+  test("合法值 10：写入 surfaces.menu.blurPx 并 emit 一次", async () => {
+    const harness = createHarness();
+    try {
+      await renderPage(harness);
+      await clickTarget(harness, "menu");
+      const input = field(harness, MENU_BLUR_ID);
+      await changeValue(input, "10");
+      await blur(input);
+
+      assert.equal(harness.writes.length, 1);
+      assert.equal(harness.writes[0].surfaces.menu.blurPx, 10);
+      assert.equal(harness.stored().surfaces.menu.blurPx, 10);
+      assert.deepEqual(harness.emits[0], harness.writes[0], "提交后广播同一份设置");
+      assert.equal(harness.emits.length, 1, "只广播一次");
+      assert.equal(field(harness, MENU_BLUR_ID).value, "10");
+      assert.ok(
+        valueField(harness, MENU_BLUR_ID).querySelector('[data-testid="overridden"]'),
+        "有值时显示「已自定义」徽标",
+      );
+      const reset = valueField(harness, MENU_BLUR_ID).querySelector('[data-testid="reset"]');
+      assert.ok(reset, "有值时显示「改为自动」按钮");
+      assert.equal(reset.textContent, "useAuto");
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("按 SETTINGS_RANGES.blurPx 取整并 clamp：99 → 40、-1 → 0", async () => {
+    const harness = createHarness();
+    try {
+      await renderPage(harness);
+      await clickTarget(harness, "menu");
+
+      const high = field(harness, MENU_BLUR_ID);
+      await changeValue(high, "99");
+      await blur(high);
+      assert.equal(harness.writes.length, 1);
+      assert.equal(harness.writes[0].surfaces.menu.blurPx, 40, "上界 clamp 到 40");
+      assert.equal(field(harness, MENU_BLUR_ID).value, "40");
+
+      const low = field(harness, MENU_BLUR_ID);
+      await changeValue(low, "-1");
+      await blur(low);
+      assert.equal(harness.writes.length, 2);
+      assert.equal(harness.writes[1].surfaces.menu.blurPx, 0, "下界 clamp 到 0");
+      assert.equal(field(harness, MENU_BLUR_ID).value, "0");
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("非数字：显示 invalid、不写、不失焦回退到已存值", async () => {
+    const harness = createHarness({ surfaces: { menu: { blurPx: 6 } } });
+    try {
+      await renderPage(harness);
+      await clickTarget(harness, "menu");
+      assert.equal(field(harness, MENU_BLUR_ID).value, "6");
+
+      const input = field(harness, MENU_BLUR_ID);
+      await changeValue(input, "abc");
+      assert.ok(invalidIn(harness, MENU_BLUR_ID), "非数字输入立即标红");
+      await blur(input);
+
+      assert.deepEqual(harness.writes, [], "非法值不得写入");
+      assert.deepEqual(harness.emits, [], "非法值不得广播");
+      assert.equal(field(harness, MENU_BLUR_ID).value, "6", "失焦回退为已存值");
+      assert.equal(invalidIn(harness, MENU_BLUR_ID), null, "回退后 invalid 提示消失");
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("空串提交为自动（null），徽标与「改为自动」消失", async () => {
+    const harness = createHarness({ surfaces: { menu: { blurPx: 6 } } });
+    try {
+      await renderPage(harness);
+      await clickTarget(harness, "menu");
+      assert.ok(valueField(harness, MENU_BLUR_ID).querySelector('[data-testid="overridden"]'));
+
+      const input = field(harness, MENU_BLUR_ID);
+      await changeValue(input, "");
+      await blur(input);
+
+      assert.equal(harness.writes.length, 1);
+      assert.equal(harness.writes[0].surfaces.menu.blurPx, null);
+      assert.equal(harness.stored().surfaces.menu.blurPx, null);
+      assert.deepEqual(harness.emits[0], harness.writes[0]);
+      assert.equal(field(harness, MENU_BLUR_ID).value, "");
+      assert.equal(
+        valueField(harness, MENU_BLUR_ID).querySelector('[data-testid="overridden"]'),
+        null,
+        "自动值不再显示徽标",
+      );
+      assert.equal(
+        valueField(harness, MENU_BLUR_ID).querySelector('[data-testid="reset"]'),
+        null,
+        "自动值不再显示「改为自动」按钮",
+      );
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("「改为自动」按钮把已存模糊半径改为 null", async () => {
+    const harness = createHarness({ surfaces: { menu: { blurPx: 12 } } });
+    try {
+      await renderPage(harness);
+      await clickTarget(harness, "menu");
+
+      const reset = valueField(harness, MENU_BLUR_ID).querySelector('[data-testid="reset"]');
+      assert.ok(reset, "有值时显示「改为自动」按钮");
+      await clickNode(reset);
+
+      assert.equal(harness.writes.length, 1);
+      assert.equal(harness.writes[0].surfaces.menu.blurPx, null);
+      assert.equal(harness.stored().surfaces.menu.blurPx, null);
+      assert.deepEqual(harness.emits[0], harness.writes[0]);
+      assert.equal(field(harness, MENU_BLUR_ID).value, "");
+    } finally {
+      await unmount(harness);
+    }
+  });
+
+  test("与已存值相同：只规范化草稿，不写 storage、不广播", async () => {
+    const harness = createHarness({ surfaces: { menu: { blurPx: 12 } } });
+    try {
+      await renderPage(harness);
+      await clickTarget(harness, "menu");
+      assert.equal(field(harness, MENU_BLUR_ID).value, "12");
+
+      const same = field(harness, MENU_BLUR_ID);
+      await changeValue(same, "12");
+      await blur(same);
+      assert.deepEqual(harness.writes, []);
+      assert.deepEqual(harness.emits, []);
+      assert.equal(field(harness, MENU_BLUR_ID).value, "12");
+
+      // 12.4 取整后等于 12：仍不写，草稿被规范化为已存值的文本。
+      const rounded = field(harness, MENU_BLUR_ID);
+      await changeValue(rounded, "12.4");
+      await blur(rounded);
+      assert.deepEqual(harness.writes, [], "取整后与已存值相同，不得写入");
+      assert.deepEqual(harness.emits, []);
+      assert.equal(field(harness, MENU_BLUR_ID).value, "12", "草稿规范化为规范文本");
     } finally {
       await unmount(harness);
     }

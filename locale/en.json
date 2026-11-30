@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Web UI transitions",
-    "description": "Adds origin-aware open and close transitions to dropdown menus and dialog panels in the DSH Web GUI, with adjustable duration, initial scale, opacity start, and easing curve in the plugin manager."
+    "description": "Adds origin-aware open and close transitions to dropdown menus and dialog panels in the DSH Web GUI, with adjustable duration, initial scale, opacity start, and easing curve in the plugin manager; menus and lists additionally support a configurable open/close blur."
   }
 }

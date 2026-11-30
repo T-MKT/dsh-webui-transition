@@ -1,6 +1,7 @@
 /**
  * src/settings.js — 主包侧设置契约：localStorage 键 / 事件名 / 回退模式 /
  * 可调配动画参数（时长、初始缩放、透明度起点、缓动曲线）/ 读写清洗。
+ * v2.1.0 起菜单组（菜单与列表）另有模糊半径 blurPx；全局与 dialog / mask 组没有该字段。
  *
  * 唯一实现（v1.2.0 起设置页并入根包，不再有跨包副本）。
  *
@@ -18,11 +19,12 @@ export const FALLBACK_MODES = Object.freeze(["fade", "pointer"]);
 // 设置页的分表面组：一个组同时作用于内部 menu / listbox 两个 kind。
 export const SURFACE_SETTING_KEYS = Object.freeze(["menu", "dialog", "mask"]);
 
-// 三个可调参数的范围；decimals 是写入前的四舍五入位数。
+// 可调参数的范围；decimals 是写入前的四舍五入位数。blurPx 只属于菜单组。
 export const SETTINGS_RANGES = Object.freeze({
   durationMs: Object.freeze({ min: 0, max: 1000, decimals: 0 }),
   scaleFrom: Object.freeze({ min: 0.5, max: 1, decimals: 2 }),
   opacityFrom: Object.freeze({ min: 0, max: 1, decimals: 2 }),
+  blurPx: Object.freeze({ min: 0, max: 40, decimals: 0 }),
 });
 
 // null = 自动（跟随上一级，最终回落到 token / SURFACE_DEFS）。
@@ -33,7 +35,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   opacityFrom: null,
   easing: null,
   surfaces: Object.freeze({
-    menu: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null }),
+    menu: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null, blurPx: null }),
     dialog: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null }),
     mask: Object.freeze({ durationMs: null, scaleFrom: null, opacityFrom: null, easing: null }),
   }),
@@ -43,6 +45,8 @@ function defaults() {
   const surfaces = {};
   for (const key of SURFACE_SETTING_KEYS) {
     surfaces[key] = { durationMs: null, scaleFrom: null, opacityFrom: null, easing: null };
+    // 模糊半径只作用于菜单与列表（menu 组），不给其它组凭空造字段。
+    if (key === "menu") surfaces[key].blurPx = null;
   }
   return {
     fallback: DEFAULT_SETTINGS.fallback,
@@ -62,15 +66,18 @@ function normalizeNumber(value, range) {
   return Math.round(clamped * factor) / factor;
 }
 
-// 一组表面参数：非对象 → 四项全 null；逐字段清洗，未知字段丢弃。
-function normalizeSurfaceGroup(value) {
+// 一组表面参数：非对象 → 各项全 null；逐字段清洗，未知字段丢弃。
+// withBlur 为真（仅菜单组）时额外清洗 blurPx。
+function normalizeSurfaceGroup(value, withBlur) {
   const group = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  return {
+  const normalized = {
     durationMs: normalizeNumber(group.durationMs, SETTINGS_RANGES.durationMs),
     scaleFrom: normalizeNumber(group.scaleFrom, SETTINGS_RANGES.scaleFrom),
     opacityFrom: normalizeNumber(group.opacityFrom, SETTINGS_RANGES.opacityFrom),
     easing: parseEasing(group.easing, null),
   };
+  if (withBlur) normalized.blurPx = normalizeNumber(group.blurPx, SETTINGS_RANGES.blurPx);
+  return normalized;
 }
 
 // 懒取 localStorage（getter 本身也可能抛错，如隐私模式/禁用存储）。
@@ -92,7 +99,7 @@ export function normalizeSettings(value) {
       ? source.surfaces
       : {};
   for (const key of SURFACE_SETTING_KEYS) {
-    surfaces[key] = normalizeSurfaceGroup(rawSurfaces[key]);
+    surfaces[key] = normalizeSurfaceGroup(rawSurfaces[key], key === "menu");
   }
   return {
     fallback: FALLBACK_MODES.includes(source.fallback) ? source.fallback : DEFAULT_SETTINGS.fallback,

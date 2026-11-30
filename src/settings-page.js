@@ -2,9 +2,9 @@
  * src/settings-page.js — 「过渡动画」配置页（插件详情页内嵌表单）。
  *
  * createSettingsPage 返回一个 React 组件：标题 / 说明 + 回退方式 `SegmentedControl`
- * + 目标 `SegmentedTabs`（全局 / 菜单与列表 / 对话框 / 遮罩）+ 每个目标的四个可调
- * 字段（时长 / 初始缩放 / 透明度起点 / 缓动曲线）+ 缓动预设按钮行。组件从 props.t
- * 取文案（由 shell 按 slot 的 locale 注入；缺失时退化为 key 本身）。
+ * + 目标 `SegmentedTabs`（全局 / 菜单与列表 / 对话框 / 遮罩）+ 目标自身的可调字段
+ * （时长 / 初始缩放 / 透明度起点 / 缓动曲线，菜单与列表另有模糊半径）+ 缓动预设
+ * 按钮行。组件从 props.t 取文案（由 shell 按 slot 的 locale 注入；缺失时退化为 key 本身）。
  *
  * 数字字段语义（.agents/plan/v1.1.0/animation-params.md §2.5）：
  * - 空字符串 = null（自动）：跟随全局 / 内置默认；
@@ -27,6 +27,7 @@
  * 动画参数见 .agents/plan/v1.1.0/animation-params.md §2.4 / §2.5；
  * 迁入根包并改为 plugins.bundle.config 见 .agents/plan/v1.2.0/plugin-page-config.md §2.2；
  * 缓动字段与预设见 .agents/plan/v2.1.0/custom-easing.md §2.5 / §3.3.1（Agent A）。
+ * 按目标分派字段与模糊半径字段见 .agents/plan/v2.1.0/blur.md §2.5 / §3.3.1（Agent A）。
  */
 
 import React from "react";
@@ -46,8 +47,13 @@ const { useEffect, useState } = React;
 const TARGETS = ["global", "menu", "dialog", "mask"];
 const PARAMS = ["durationMs", "scaleFrom", "opacityFrom"];
 
-// 面板内字段顺序固定：三个数字参数 → 缓动曲线（§2.5）。
-const FIELDS = [...PARAMS, "easing"];
+// 面板内字段顺序按目标分派：三个数字参数 →（菜单与列表再多一个模糊半径）→ 缓动曲线。
+const FIELDS_BY_TARGET = {
+  global: [...PARAMS, "easing"],
+  menu: [...PARAMS, "blurPx", "easing"],
+  dialog: [...PARAMS, "easing"],
+  mask: [...PARAMS, "easing"],
+};
 
 // 预设只是 UI 糖：不进设置契约、不进 policy；值都是 parseEasing 接受的字符串。
 export const EASING_PRESETS = Object.freeze([
@@ -75,6 +81,7 @@ const PARAM_LABEL_KEYS = {
   durationMs: "duration",
   scaleFrom: "scale",
   opacityFrom: "opacity",
+  blurPx: "blur",
   easing: "easing",
 };
 
@@ -150,7 +157,7 @@ function storedValue(settings, target, param) {
 function draftsFrom(settings) {
   const drafts = {};
   for (const target of TARGETS) {
-    for (const param of FIELDS) {
+    for (const param of FIELDS_BY_TARGET[target]) {
       drafts[fieldKey(target, param)] = textFor(storedValue(settings, target, param));
     }
   }
@@ -175,6 +182,7 @@ function withValue(settings, target, param, value) {
 }
 
 function hintKeyFor(target, param) {
+  if (param === "blurPx") return "blurHint";
   if (param === "durationMs") {
     return target === "global" ? "durationHostHint" : "durationGlobalHint";
   }
@@ -340,7 +348,7 @@ export function createSettingsPage({ readSettings, writeSettings, emit }) {
       panelId: "dsh-webui-transition-panel-" + value,
     }));
 
-    const fields = FIELDS.map((param) => {
+    const fields = FIELDS_BY_TARGET[target].map((param) => {
       const key = fieldKey(target, param);
       const value = storedValue(settings, target, param);
       return React.createElement(
@@ -359,7 +367,7 @@ export function createSettingsPage({ readSettings, writeSettings, emit }) {
           id: "dsh-webui-transition-" + target + "-" + param,
           label: t(PARAM_LABEL_KEYS[param]),
           hint: t(hintKeyFor(target, param)),
-          numeric: param === "durationMs",
+          numeric: param === "durationMs" || param === "blurPx",
           placeholder: t("auto"),
           text: drafts[key] === undefined ? "" : drafts[key],
           overridden: value !== null,
