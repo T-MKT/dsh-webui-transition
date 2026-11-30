@@ -179,27 +179,27 @@ export function fadeKeyframesFor(direction, opacity, opacityFrom = 0, blurPx = 0
 
 #### 3.1.1 settings.js 菜单组增加 blurPx
 
-- [ ] `src/settings.js`：`SETTINGS_RANGES` 增 `blurPx`；`DEFAULT_SETTINGS.surfaces.menu` 与 `defaults()` 的菜单组增 `blurPx: null`；`normalizeSurfaceGroup(value, withBlur)` 在 `withBlur` 为真时用 `normalizeNumber(group.blurPx, SETTINGS_RANGES.blurPx)` 清洗，`normalizeSettings` 里传 `key === "menu"`；全局、`dialog`、`mask` 组不加字段。文件头注释补一行。
-- [ ] `test/settings.test.mjs`：`fullDefaults()` / `full()` 的菜单组补 `blurPx: null`、`SETTINGS_RANGES` 期望补 `blurPx`；新增用例——菜单组默认 `blurPx: null` 且 `dialog` / `mask` 上 `"blurPx" in group === false`；`surfaces.menu.blurPx` 的 clamp 与取整（`-5 → 0`、`100 → 40`、`6.4 → 6`、`6.6 → 7`）；非法值 → `null`（`"8"`、`NaN`、`Infinity`、`true`、`{}`、`[]`）；写进 `dialog` / `mask` 的 `blurPx` 被丢弃；`blurPx` 非法不影响同组其它字段；canonical JSON 里菜单组末位是 `blurPx`。
+- [x] `src/settings.js`：`SETTINGS_RANGES` 增 `blurPx`；`DEFAULT_SETTINGS.surfaces.menu` 与 `defaults()` 的菜单组增 `blurPx: null`；`normalizeSurfaceGroup(value, withBlur)` 在 `withBlur` 为真时用 `normalizeNumber(group.blurPx, SETTINGS_RANGES.blurPx)` 清洗，`normalizeSettings` 里传 `key === "menu"`；全局、`dialog`、`mask` 组不加字段。文件头注释补一行。
+- [x] `test/settings.test.mjs`：`fullDefaults()` / `full()` 的菜单组补 `blurPx: null`、`SETTINGS_RANGES` 期望补 `blurPx`；新增用例——菜单组默认 `blurPx: null` 且 `dialog` / `mask` 上 `"blurPx" in group === false`；`surfaces.menu.blurPx` 的 clamp 与取整（`-5 → 0`、`100 → 40`、`6.4 → 6`、`6.6 → 7`）；非法值 → `null`（`"8"`、`NaN`、`Infinity`、`true`、`{}`、`[]`）；写进 `dialog` / `mask` 的 `blurPx` 被丢弃；`blurPx` 非法不影响同组其它字段；canonical JSON 里菜单组末位是 `blurPx`。
 - **完成判据**：`node --test test/settings.test.mjs` 通过。
 
 ### 3.2 生效链路（线性主干）
 
 #### 3.2.1 policy.timing 返回 blurPx
 
-- [ ] `src/policy.js`：`timing(kind)` 返回值增加 `blurPx: surface.blurPx ?? 0`；注释说明只有菜单组带该字段、`listbox` 共用菜单组、`dialog` / `mask` 恒 0；文件头注释补一行。
-- [ ] `test/policy.test.mjs`：无设置时四个 kind 的 `blurPx` 都是 `0`；`surfaces.menu.blurPx = 8` 时 `menu` 与 `listbox` 都是 `8`、`dialog` / `mask` 仍为 `0`；非法值（存盘前会被清洗）经设置对象直接传入时也回落到 `0`；reduced-motion 只把 `durationMs` 归零、`blurPx` 不变。
+- [x] `src/policy.js`：`timing(kind)` 返回值增加 `blurPx: surface.blurPx ?? 0`；注释说明只有菜单组带该字段、`listbox` 共用菜单组、`dialog` / `mask` 恒 0；文件头注释补一行。
+- [x] `test/policy.test.mjs`：无设置时四个 kind 的 `blurPx` 都是 `0`；`surfaces.menu.blurPx = 8` 时 `menu` 与 `listbox` 都是 `8`、`dialog` / `mask` 仍为 `0`；非法值（存盘前会被清洗）经设置对象直接传入时也回落到 `0`；reduced-motion 只把 `durationMs` 归零、`blurPx` 不变。
 - **完成判据**：`node --test test/policy.test.mjs` 通过。
 
 #### 3.2.2 frames.js 生成模糊帧
 
-- [ ] `src/frames.js`：新增 `blurPxFor` / `withBlur`；`fadeKeyframesFor` 增第 4 参 `blurPx` 并在返回前 `withBlur`；`animationSpecsFor` 里 `const blurPx = def.splitFade ? blurPxFor(timing) : 0`，把它传给每个直接子级的淡入淡出帧；无直接元素子级的两条回退分支（合并进表面几何帧 / 纯 opacity 帧）同样对最终帧 `withBlur`；伪元素玻璃帧保持不带模糊。文件头注释补一行。
-- [ ] `test/frames.test.mjs`：菜单 + `timing: { blurPx: 8 }` 时子级帧为 `[{ opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)" }]`、表面几何帧无 `filter` 键；退场镜像 `blur(0px) → blur(8px)`；`blurPx` 为 `0` / 缺失 / `NaN` / `-4` 时任何帧都不含 `filter`；无直接元素子级的回退路径表面帧含 `filter`；`dialog` 传 `{ blurPx: 8 }` 时仍不含 `filter`；`fadeKeyframesFor` 直接调用时第 4 参生效、缺省不变。
+- [x] `src/frames.js`：新增 `blurPxFor` / `withBlur`；`fadeKeyframesFor` 增第 4 参 `blurPx` 并在返回前 `withBlur`；`animationSpecsFor` 里 `const blurPx = def.splitFade ? blurPxFor(timing) : 0`，把它传给每个直接子级的淡入淡出帧；无直接元素子级的两条回退分支（合并进表面几何帧 / 纯 opacity 帧）同样对最终帧 `withBlur`；伪元素玻璃帧保持不带模糊。文件头注释补一行。
+- [x] `test/frames.test.mjs`：菜单 + `timing: { blurPx: 8 }` 时子级帧为 `[{ opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)" }]`、表面几何帧无 `filter` 键；退场镜像 `blur(0px) → blur(8px)`；`blurPx` 为 `0` / 缺失 / `NaN` / `-4` 时任何帧都不含 `filter`；无直接元素子级的回退路径表面帧含 `filter`；`dialog` 传 `{ blurPx: 8 }` 时仍不含 `filter`；`fadeKeyframesFor` 直接调用时第 4 参生效、缺省不变。
 - **完成判据**：`node --test test/frames.test.mjs` 通过。
 
 #### 3.2.3 runtime 端到端透传
 
-- [ ] `test/runtime.test.mjs`：新增用例（放在 v1.1.0 透传 describe 之后，标题形如「菜单模糊半径：入场/退场子级帧带 filter，表面帧不带」）——设置 `{ surfaces: { menu: { blurPx: 8 } } }`，入场后表面几何动画的 `keyframes` 无 `filter`，每个直接子级动画的 `keyframes` 为 `[{ opacity: …, filter: "blur(8px)" }, { opacity: …, filter: "blur(0px)" }]`；移除菜单后幽灵的子级动画镜像为 `blur(0px) → blur(8px)`；`duration` 仍来自 `timing`。
+- [x] `test/runtime.test.mjs`：新增用例（放在 v1.1.0 透传 describe 之后，标题形如「菜单模糊半径：入场/退场子级帧带 filter，表面帧不带」）——设置 `{ surfaces: { menu: { blurPx: 8 } } }`，入场后表面几何动画的 `keyframes` 无 `filter`，每个直接子级动画的 `keyframes` 为 `[{ opacity: …, filter: "blur(8px)" }, { opacity: …, filter: "blur(0px)" }]`；移除菜单后幽灵的子级动画镜像为 `blur(0px) → blur(8px)`；`duration` 仍来自 `timing`。
 - **完成判据**：`node --test test/runtime.test.mjs` 通过。
 
 > 说明：`src/runtime.js`、`src/gate.js` 无需改动（动画器已透传 `keyframes`，门卫只检查表面自身属性，见 A6）。
@@ -208,20 +208,20 @@ export function fadeKeyframesFor(direction, opacity, opacityFrom = 0, blurPx = 0
 
 #### 3.3.1 UI、页面测试、产物测试三路并行
 
-- [ ] **Agent A**：`src/settings-page.js` — 按 §2.5 把字段改为按目标分派（`FIELDS_BY_TARGET` 或等价写法），菜单目标增加 `blurPx` 字段，`PARAM_LABEL_KEYS` / `hintKeyFor` / `numeric` 补该字段；`src/settings-locale.js` — 补 `blur`、`blurHint` 的 zh/en 文案，并在 `description` / `paramsHint` 里补「模糊半径只作用于菜单与列表」。（依赖：§2.4 冻结契约、§2.5 UI 契约）
-- [ ] **Agent B**：`test/settings-page.test.mjs` — 菜单目标渲染 5 个字段且顺序为 时长 → 缩放 → 透明度 → 模糊 → 缓动，模糊字段 id / label / hint / placeholder / 默认空串与无徽标；全局、对话框、遮罩三个目标不含 `blurPx` 字段；合法值 `10` 提交后 `surfaces.menu.blurPx === 10` 且 `emit` 一次；越界 `99` → `40`、`-1` → `0`；非数字 `"abc"` 标 `invalid` 且不写、失焦回退为已存值；空串与「改为自动」→ `null`。（依赖：§2.5 UI 契约与 locale key 集合）
-- [ ] **Agent C**：`test/bundle.test.mjs` — `LOCALE_KEYS` 追加 `blur`、`blurHint`（保持字典序）。（依赖：§2.5 locale key 集合）
+- [x] **Agent A**：`src/settings-page.js` — 按 §2.5 把字段改为按目标分派（`FIELDS_BY_TARGET` 或等价写法），菜单目标增加 `blurPx` 字段，`PARAM_LABEL_KEYS` / `hintKeyFor` / `numeric` 补该字段；`src/settings-locale.js` — 补 `blur`、`blurHint` 的 zh/en 文案，并在 `description` / `paramsHint` 里补「模糊半径只作用于菜单与列表」。（依赖：§2.4 冻结契约、§2.5 UI 契约）
+- [x] **Agent B**：`test/settings-page.test.mjs` — 菜单目标渲染 5 个字段且顺序为 时长 → 缩放 → 透明度 → 模糊 → 缓动，模糊字段 id / label / hint / placeholder / 默认空串与无徽标；全局、对话框、遮罩三个目标不含 `blurPx` 字段；合法值 `10` 提交后 `surfaces.menu.blurPx === 10` 且 `emit` 一次；越界 `99` → `40`、`-1` → `0`；非数字 `"abc"` 标 `invalid` 且不写、失焦回退为已存值；空串与「改为自动」→ `null`。（依赖：§2.5 UI 契约与 locale key 集合）
+- [x] **Agent C**：`test/bundle.test.mjs` — `LOCALE_KEYS` 追加 `blur`、`blurHint`（保持字典序）。（依赖：§2.5 locale key 集合）
 - **完成判据**：三路收敛后 `pnpm build && node --test test/settings-page.test.mjs test/bundle.test.mjs` 通过。
 
 ### 3.4 文档、构建与验证（线性主干）
 
 #### 3.4.1 文档 + 构建 + 全量单测
 
-- [ ] `README.md` / `README.en.md`：v2.1.0 段落补开合模糊；设置表增「模糊半径」行（`0–40` 像素整数，默认自动 = 0 = 不模糊，仅菜单与列表）；「优先级」段落说明模糊没有全局层、只在「菜单与列表」目标上出现；存储 JSON 示例的菜单组补 `blurPx`；已知边界补两条（模糊落在直接元素子级、会略微溢出圆角；子级自带 `filter` 时动画期间被临时覆盖）。
-- [ ] `locale/{zh,en}.json`：清单描述补「开合模糊可配」。
-- [ ] `AGENTS.md`：项目地图中 `settings.js`（五参数 + 菜单组模糊半径）、`policy.js`（收口含模糊半径）、`frames.js`（含模糊帧）、`settings-page.js`（字段按目标分派）的职责描述。
-- [ ] `package.json`：`description` 补模糊（版本保持 `2.1.0`）。
-- [ ] `pnpm build` 重新生成 `client.js`；逐条确认产物差异只有预期内容（`blurPx` 字段、模糊帧、文案）。
+- [x] `README.md` / `README.en.md`：v2.1.0 段落补开合模糊；设置表增「模糊半径」行（`0–40` 像素整数，默认自动 = 0 = 不模糊，仅菜单与列表）；「优先级」段落说明模糊没有全局层、只在「菜单与列表」目标上出现；存储 JSON 示例的菜单组补 `blurPx`；已知边界补两条（模糊落在直接元素子级、会略微溢出圆角；子级自带 `filter` 时动画期间被临时覆盖）。
+- [x] `locale/{zh,en}.json`：清单描述补「开合模糊可配」。
+- [x] `AGENTS.md`：项目地图中 `settings.js`（五参数 + 菜单组模糊半径）、`policy.js`（收口含模糊半径）、`frames.js`（含模糊帧）、`settings-page.js`（字段按目标分派）的职责描述。
+- [x] `package.json`：`description` 补模糊（版本保持 `2.1.0`）。
+- [x] `pnpm build` 重新生成 `client.js`；逐条确认产物差异只有预期内容（`blurPx` 字段、模糊帧、文案）。
 - **完成判据**：`pnpm test` 全绿；`git status` 的改动文件 = §2.1 所列文件，无其它改动。
 
 #### 3.4.2 实机确认
@@ -233,5 +233,5 @@ export function fadeKeyframesFor(direction, opacity, opacityFrom = 0, blurPx = 0
 
 #### 3.5.1 一次实现提交
 
-- [ ] `git add` §3.4 验证过的源码、测试、文档、`locale/*.json`、`client.js`（plan 文档已在 §3.0 单独提交，不混入）；提交信息 body 注明完成 `plan: v2.1.0/blur.md §3.1–3.4`；不 push。
+- [x] `git add` §3.4 验证过的源码、测试、文档、`locale/*.json`、`client.js`（plan 文档已在 §3.0 单独提交，不混入）；提交信息 body 注明完成 `plan: v2.1.0/blur.md §3.1–3.4`；不 push。
 - **完成判据**：`git log -1 --stat` 的文件清单与 §2.1 一致；`pnpm test` 在提交前最后一次运行仍全绿。
