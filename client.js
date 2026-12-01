@@ -1602,6 +1602,8 @@ function createTransitionRuntime(options = {}) {
   const origin = options.origin && typeof options.origin === "object" ? options.origin : null;
   const fallbackMode = typeof options.fallbackMode === "function" ? options.fallbackMode : () => "fade";
   let geometryCache = /* @__PURE__ */ new WeakMap();
+  const fixedGeometry = /* @__PURE__ */ new Map();
+  let geometryView = null;
   function specsFor(element, kind, direction, geometry, timing) {
     return animationSpecsFor(element, kind, direction, supportsIndependentTransforms(), {
       ...specOptions,
@@ -1650,6 +1652,95 @@ function createTransitionRuntime(options = {}) {
   function pointSource(point) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
     return { kind: "point", x: point.x, y: point.y };
+  }
+  const FIXED_GEOMETRY_DEPTH = 8;
+  function boxOf(rect) {
+    return {
+      left: Number(rect.left),
+      top: Number(rect.top),
+      width: Number(rect.width),
+      height: Number(rect.height)
+    };
+  }
+  function rememberFixedGeometry(element) {
+    let current = element;
+    for (let depth = 0; depth < FIXED_GEOMETRY_DEPTH && isElement(current); depth += 1) {
+      const documentNode = current.ownerDocument;
+      if (!documentNode) return;
+      if (current === documentNode.body || current === documentNode.documentElement) return;
+      let position = "";
+      try {
+        const style = defaultComputedStyle(current);
+        position = style ? String(style.position) : "";
+      } catch (error) {
+        position = "";
+      }
+      if (position === "fixed") {
+        const rect = readSurfaceRect(current);
+        if (rect) fixedGeometry.set(current, boxOf(rect));
+      }
+      current = current.parentElement;
+    }
+  }
+  function refreshFixedGeometry() {
+    for (const element of Array.from(fixedGeometry.keys())) {
+      if (!isElementConnected(element)) {
+        fixedGeometry.delete(element);
+        continue;
+      }
+      const rect = readSurfaceRect(element);
+      if (rect) fixedGeometry.set(element, boxOf(rect));
+    }
+  }
+  function pruneFixedGeometry() {
+    for (const element of Array.from(fixedGeometry.keys())) {
+      if (!isElementConnected(element)) fixedGeometry.delete(element);
+    }
+  }
+  function installGeometryListeners(observationRoot) {
+    const documentNode = root && root.nodeType === 9 ? root : observationRoot && observationRoot.ownerDocument;
+    const view = documentNode && documentNode.defaultView;
+    if (!view || typeof view.addEventListener !== "function") return;
+    view.addEventListener("pointerdown", refreshFixedGeometry, true);
+    view.addEventListener("click", refreshFixedGeometry, true);
+    view.addEventListener("keydown", refreshFixedGeometry, true);
+    view.addEventListener("scroll", refreshFixedGeometry, { capture: true, passive: true });
+    view.addEventListener("resize", refreshFixedGeometry, true);
+    geometryView = view;
+  }
+  function uninstallGeometryListeners() {
+    if (!geometryView) return;
+    geometryView.removeEventListener("pointerdown", refreshFixedGeometry, true);
+    geometryView.removeEventListener("click", refreshFixedGeometry, true);
+    geometryView.removeEventListener("keydown", refreshFixedGeometry, true);
+    geometryView.removeEventListener("scroll", refreshFixedGeometry, true);
+    geometryView.removeEventListener("resize", refreshFixedGeometry, true);
+    geometryView = null;
+  }
+  function freezeFixedGhost(ghost, original) {
+    if (!isElement(ghost) || !isElement(original)) return;
+    const box = fixedGeometry.get(original);
+    if (!box) return;
+    let position = "";
+    try {
+      const style = defaultComputedStyle(ghost);
+      position = style ? String(style.position) : "";
+    } catch (error) {
+      position = "";
+    }
+    if (position !== "fixed") return;
+    const inline = ghost.style;
+    if (!inline || typeof inline.setProperty !== "function") return;
+    inline.setProperty("position", "fixed");
+    inline.setProperty("left", box.left + "px");
+    inline.setProperty("top", box.top + "px");
+    inline.setProperty("width", box.width + "px");
+    inline.setProperty("height", box.height + "px");
+    inline.setProperty("right", "auto");
+    inline.setProperty("bottom", "auto");
+    inline.setProperty("margin", "0");
+    inline.setProperty("box-sizing", "border-box");
+    inline.removeProperty("position-anchor");
   }
   function entryGeometryFor(element) {
     const rect = readSurfaceRect(element);
@@ -1773,6 +1864,7 @@ function createTransitionRuntime(options = {}) {
   function applyEntry(intent) {
     const element = intent.element;
     if (!isElement(element) || !isElementConnected(element)) return;
+    rememberFixedGeometry(element);
     if (intent.trigger === "visibility" && intent.state !== "visible") return;
     if (isReducedMotion()) return;
     if (!canAnimate(element, intent.kind)) return;
@@ -1820,6 +1912,7 @@ function createTransitionRuntime(options = {}) {
     } catch (error) {
       return;
     }
+    freezeFixedGhost(ghost, rootElement);
     ghosts.add(ghost);
     const jobs = [];
     const surfaces = Array.isArray(group.surfaces) ? group.surfaces : [];
@@ -1882,6 +1975,7 @@ function createTransitionRuntime(options = {}) {
       } catch (error) {
       }
     }
+    pruneFixedGeometry();
   }
   function cancelOwnedAnimations() {
     for (const animation of Array.from(ownedAnimations)) cancelAnimation(animation);
@@ -1941,6 +2035,7 @@ function createTransitionRuntime(options = {}) {
       return stop;
     }
     started = true;
+    installGeometryListeners(observationRoot);
     return stop;
   }
   function stop() {
@@ -1966,6 +2061,8 @@ function createTransitionRuntime(options = {}) {
     batchKeys = /* @__PURE__ */ new WeakMap();
     lastApplied = /* @__PURE__ */ new WeakMap();
     geometryCache = /* @__PURE__ */ new WeakMap();
+    fixedGeometry.clear();
+    uninstallGeometryListeners();
     cancelOwnedAnimations();
     for (const ghost of Array.from(ghosts)) removeGhost(ghost);
     ghosts.clear();

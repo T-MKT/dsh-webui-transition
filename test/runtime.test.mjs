@@ -32,6 +32,7 @@ import {
   resetAnimationLog,
   resetEnvironment,
   settleAnimations,
+  window,
 } from "./helpers/env.mjs";
 import { createGate } from "../src/gate.js";
 import { ORIGIN_MARKER_ATTRIBUTE, ORIGIN_MARKER_CENTER } from "../src/marker.js";
@@ -448,6 +449,106 @@ describe("runtime：退场幽灵", () => {
       0,
       "全部动画 settle 后幽灵应被移除",
     );
+  });
+
+  test("固定定位表面退场幽灵冻结几何：按打开时的矩形钉住视口坐标", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: MENU_SOURCE }) });
+    const stage = document.createElement("div");
+    document.body.appendChild(stage);
+    const menu = buildMenu();
+    menu.style.position = "fixed";
+    stubRect(menu, MENU_RECT);
+    stage.appendChild(menu);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+    await settleAnimations();
+
+    menu.remove();
+    await nextTask();
+
+    const ghost = document.querySelector("[data-dsh-transition-ghost]");
+    assert.ok(ghost, "应产生退场幽灵");
+    assert.equal(ghost.style.position, "fixed", "幽灵保持 fixed 定位");
+    assert.equal(ghost.style.left, "100px", "left 用缓存矩形钉住");
+    assert.equal(ghost.style.top, "100px", "top 用缓存矩形钉住");
+    assert.equal(ghost.style.width, "200px", "宽度冻结");
+    assert.equal(ghost.style.height, "100px", "高度冻结");
+    assert.equal(ghost.style.right, "auto", "right 不参与定位");
+    assert.equal(ghost.style.bottom, "auto", "bottom 不参与定位");
+    assert.equal(ghost.style.boxSizing, "border-box", "矩形按 border-box 落位");
+  });
+
+  test("关闭前的指针事件刷新几何：幽灵使用最新矩形", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: MENU_SOURCE }) });
+    const stage = document.createElement("div");
+    document.body.appendChild(stage);
+    const menu = buildMenu();
+    menu.style.position = "fixed";
+    stubRect(menu, MENU_RECT);
+    stage.appendChild(menu);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+    await settleAnimations();
+
+    stubRect(menu, { left: 300, top: 40, width: 180, height: 90 });
+    window.dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+    menu.remove();
+    await nextTask();
+
+    const ghost = document.querySelector("[data-dsh-transition-ghost]");
+    assert.ok(ghost, "应产生退场幽灵");
+    assert.equal(ghost.style.left, "300px", "关闭前指针事件应刷新 left");
+    assert.equal(ghost.style.top, "40px", "关闭前指针事件应刷新 top");
+    assert.equal(ghost.style.width, "180px", "关闭前指针事件应刷新宽度");
+    assert.equal(ghost.style.height, "90px", "关闭前指针事件应刷新高度");
+  });
+
+  test("search 菜单：role=menu 在卡内层时按祖先 portal 卡冻结", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: MENU_SOURCE }) });
+    const stage = document.createElement("div");
+    document.body.appendChild(stage);
+    const surface = document.createElement("div");
+    surface.style.position = "fixed";
+    stubRect(surface, MENU_RECT);
+    const rows = document.createElement("div");
+    rows.setAttribute("role", "menu");
+    surface.appendChild(rows);
+    stage.appendChild(surface);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+    await settleAnimations();
+
+    surface.remove();
+    await nextTask();
+
+    const ghost = document.querySelector("[data-dsh-transition-ghost]");
+    assert.ok(ghost, "应产生退场幽灵");
+    assert.equal(ghost.style.left, "100px", "祖先卡 left 被冻结");
+    assert.equal(ghost.style.top, "100px", "祖先卡 top 被冻结");
+    assert.equal(ghost.style.width, "200px", "祖先卡宽度被冻结");
+    assert.equal(ghost.style.height, "100px", "祖先卡高度被冻结");
+  });
+
+  test("非 fixed 表面不冻结几何：克隆保持宿主布局", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: MENU_SOURCE }) });
+    const stage = document.createElement("div");
+    document.body.appendChild(stage);
+    const menu = buildMenu();
+    stubRect(menu, MENU_RECT);
+    stage.appendChild(menu);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+    await settleAnimations();
+
+    menu.remove();
+    await nextTask();
+
+    const ghost = document.querySelector("[data-dsh-transition-ghost]");
+    assert.ok(ghost, "应产生退场幽灵");
+    assert.equal(ghost.style.left, "", "非 fixed 表面不写 left");
+    assert.equal(ghost.style.top, "", "非 fixed 表面不写 top");
+    assert.equal(ghost.style.width, "", "非 fixed 表面不写 width");
+    assert.equal(ghost.style.height, "", "非 fixed 表面不写 height");
   });
 });
 

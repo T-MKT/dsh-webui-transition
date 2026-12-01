@@ -16,6 +16,7 @@ import { geometryForSource } from "./origin.js";
 import { createPolicy } from "./policy.js";
 import { createSurfaceTracker } from "./tracker.js";
 import {
+  defaultComputedStyle,
   globalScope,
   isElement,
   isElementConnected,
@@ -196,6 +197,9 @@ export function createTransitionRuntime(options = {}) {
     typeof options.fallbackMode === "function" ? options.fallbackMode : () => "fade";
   // 入场时缓存的几何（元素 → { originX, originY }），退场幽灵复用。
   let geometryCache = new WeakMap();
+  // 固定定位表面的最后几何快照：幽灵克隆后锚点与宿主布局都可能失效，退场时按它钉住。
+  const fixedGeometry = new Map();
+  let geometryView = null;
 
   // 规格只依赖「表面 + kind + 方向 + 几何 + timing」，入场与退场幽灵共用同一套拆分规则。
   function specsFor(element, kind, direction, geometry, timing) {
@@ -256,6 +260,115 @@ export function createTransitionRuntime(options = {}) {
   function pointSource(point) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
     return { kind: "point", x: point.x, y: point.y };
+  }
+
+  // -------------------------------------------------------------------------
+  // 固定定位几何快照（v2.1.1）
+  //
+  // 宿主菜单卡用 CSS 锚点定位（.portal + anchor()），克隆体失去触发源后
+  // top/left 会失效、由 right/bottom 兜底到视口右下。这里在表面打开与关闭前的
+  // 交互时刻记录自身与祖先链上 fixed 元素的矩形，退场幽灵按快照钉死。
+  // -------------------------------------------------------------------------
+
+  const FIXED_GEOMETRY_DEPTH = 8;
+
+  function boxOf(rect) {
+    return {
+      left: Number(rect.left),
+      top: Number(rect.top),
+      width: Number(rect.width),
+      height: Number(rect.height),
+    };
+  }
+
+  // 记录表面自身与祖先链上所有 fixed 元素的矩形；菜单卡 .portal 就在这条链上。
+  function rememberFixedGeometry(element) {
+    let current = element;
+    for (let depth = 0; depth < FIXED_GEOMETRY_DEPTH && isElement(current); depth += 1) {
+      const documentNode = current.ownerDocument;
+      if (!documentNode) return;
+      if (current === documentNode.body || current === documentNode.documentElement) return;
+      let position = "";
+      try {
+        const style = defaultComputedStyle(current);
+        position = style ? String(style.position) : "";
+      } catch (error) {
+        position = "";
+      }
+      if (position === "fixed") {
+        const rect = readSurfaceRect(current);
+        if (rect) fixedGeometry.set(current, boxOf(rect));
+      }
+      current = current.parentElement;
+    }
+  }
+
+  // 关闭前的指针/键盘事件就是最接近卸载的几何时刻；滚动/缩放后也刷新。
+  function refreshFixedGeometry() {
+    for (const element of Array.from(fixedGeometry.keys())) {
+      if (!isElementConnected(element)) {
+        fixedGeometry.delete(element);
+        continue;
+      }
+      const rect = readSurfaceRect(element);
+      if (rect) fixedGeometry.set(element, boxOf(rect));
+    }
+  }
+
+  function pruneFixedGeometry() {
+    for (const element of Array.from(fixedGeometry.keys())) {
+      if (!isElementConnected(element)) fixedGeometry.delete(element);
+    }
+  }
+
+  function installGeometryListeners(observationRoot) {
+    const documentNode =
+      root && root.nodeType === 9 ? root : observationRoot && observationRoot.ownerDocument;
+    const view = documentNode && documentNode.defaultView;
+    if (!view || typeof view.addEventListener !== "function") return;
+    view.addEventListener("pointerdown", refreshFixedGeometry, true);
+    view.addEventListener("click", refreshFixedGeometry, true);
+    view.addEventListener("keydown", refreshFixedGeometry, true);
+    view.addEventListener("scroll", refreshFixedGeometry, { capture: true, passive: true });
+    view.addEventListener("resize", refreshFixedGeometry, true);
+    geometryView = view;
+  }
+
+  function uninstallGeometryListeners() {
+    if (!geometryView) return;
+    geometryView.removeEventListener("pointerdown", refreshFixedGeometry, true);
+    geometryView.removeEventListener("click", refreshFixedGeometry, true);
+    geometryView.removeEventListener("keydown", refreshFixedGeometry, true);
+    geometryView.removeEventListener("scroll", refreshFixedGeometry, true);
+    geometryView.removeEventListener("resize", refreshFixedGeometry, true);
+    geometryView = null;
+  }
+
+  // 只有 fixed 根需要冻结：absolute/static 根插回原父节点后布局不变。
+  function freezeFixedGhost(ghost, original) {
+    if (!isElement(ghost) || !isElement(original)) return;
+    const box = fixedGeometry.get(original);
+    if (!box) return;
+    let position = "";
+    try {
+      const style = defaultComputedStyle(ghost);
+      position = style ? String(style.position) : "";
+    } catch (error) {
+      position = "";
+    }
+    if (position !== "fixed") return;
+    const inline = ghost.style;
+    if (!inline || typeof inline.setProperty !== "function") return;
+    inline.setProperty("position", "fixed");
+    inline.setProperty("left", box.left + "px");
+    inline.setProperty("top", box.top + "px");
+    inline.setProperty("width", box.width + "px");
+    inline.setProperty("height", box.height + "px");
+    inline.setProperty("right", "auto");
+    inline.setProperty("bottom", "auto");
+    inline.setProperty("margin", "0");
+    inline.setProperty("box-sizing", "border-box");
+    inline.removeProperty("position-anchor");
   }
 
   // 入场几何：解析触发源 → 几何；猜不到且回退模式为 pointer 时用最近指针点；仍为空 → null。
@@ -421,6 +534,7 @@ export function createTransitionRuntime(options = {}) {
   function applyEntry(intent) {
     const element = intent.element;
     if (!isElement(element) || !isElementConnected(element)) return;
+    rememberFixedGeometry(element);
     // 只有入场方向才播动画（退场由 classifyRemoval 的幽灵承担）。
     if (intent.trigger === "visibility" && intent.state !== "visible") return;
     if (isReducedMotion()) return;
@@ -487,6 +601,7 @@ export function createTransitionRuntime(options = {}) {
     } catch (error) {
       return;
     }
+    freezeFixedGhost(ghost, rootElement);
     ghosts.add(ghost);
 
     const jobs = [];
@@ -566,6 +681,7 @@ export function createTransitionRuntime(options = {}) {
         // 单条 mutation 记录失败不阻断其它记录
       }
     }
+    pruneFixedGeometry();
   }
 
   // -------------------------------------------------------------------------
@@ -647,6 +763,7 @@ export function createTransitionRuntime(options = {}) {
       return stop;
     }
     started = true;
+    installGeometryListeners(observationRoot);
     return stop;
   }
 
@@ -678,6 +795,8 @@ export function createTransitionRuntime(options = {}) {
     batchKeys = new WeakMap();
     lastApplied = new WeakMap();
     geometryCache = new WeakMap();
+    fixedGeometry.clear();
+    uninstallGeometryListeners();
 
     cancelOwnedAnimations();
 
