@@ -4,6 +4,12 @@
  * 职责：把 tracker 产出的语义意图落成 WAAPI 动画，把 tracker 产出的退场组落成
  * inert 幽灵副本；本身不做 DOM 分类、不做门卫判定、不构造关键帧。
  *
+ * 动画作用域（v2.1.2）：tracker 的语义面始终是 role 元素；但宿主把 role 放在菜单卡
+ * 内部的选项容器上，入场与退场都要上溯到最近的视觉卡 `[data-menu-material]`
+ * （`visualSurface`）再动动画，卡做几何/阴影、卡的直接子级做透明度（+模糊），
+ * 于是整卡一起过渡、玻璃层 `backdrop-filter` 不被破坏。只对 mount 触发解析视觉卡：
+ * 卡内 role 属性反复增删（空结果 ↔ 有结果）必须继续只动 role 元素，否则每次重播整卡。
+ *
  * 对应计划：.plan/v0.2.0/plan-b-rewrite.md §3.7（模块设计）、§4（冻结签名）、§5.5（测试要点）。
  * 旧名 `createMotionRuntime` 不保留（AGENTS.md：不保留向后兼容性）。
  */
@@ -21,6 +27,7 @@ import {
   isElement,
   isElementConnected,
   supportsIndependentTransforms,
+  visualSurface,
 } from "./utils.js";
 
 // ===========================================================================
@@ -534,20 +541,23 @@ export function createTransitionRuntime(options = {}) {
   function applyEntry(intent) {
     const element = intent.element;
     if (!isElement(element) || !isElementConnected(element)) return;
-    rememberFixedGeometry(element);
+    // 动画作用域：mount 上溯到视觉卡（菜单卡做几何/阴影、直接子级做透明度）；
+    // visibility 触发（卡内 role 属性增删）仍只动 role 元素，避免整卡重播。
+    const target = intent.trigger === "mount" ? visualSurface(element) || element : element;
+    rememberFixedGeometry(target);
     // 只有入场方向才播动画（退场由 classifyRemoval 的幽灵承担）。
     if (intent.trigger === "visibility" && intent.state !== "visible") return;
     if (isReducedMotion()) return;
     // 门卫拒绝时不写 lastApplied，允许后续重试（§3.7 去重修正）。
-    if (!canAnimate(element, intent.kind)) return;
+    if (!canAnimate(target, intent.kind)) return;
     const timing = timingFor(intent.kind);
     if (!timing || !(timing.durationMs > 0)) return;
 
-    // 原点感知：解析触发源 → 几何；非空则缓存供退场幽灵复用。
-    const geometry = entryGeometryFor(element);
+    // 原点感知：解析触发源 → 几何；非空则缓存供退场幽灵复用（缓存仍以 role 元素为键）。
+    const geometry = entryGeometryFor(target);
     if (geometry) geometryCache.set(element, geometry);
 
-    const specs = specsFor(element, intent.kind, "in", geometry, timing);
+    const specs = specsFor(target, intent.kind, "in", geometry, timing);
     let created = 0;
     for (const spec of specs) {
       const animation = animator(spec.element, spec.keyframes, timing, spec.pseudoElement);
@@ -610,12 +620,14 @@ export function createTransitionRuntime(options = {}) {
       if (!surface || !isElement(surface.element)) continue;
       const target = resolveClone(rootElement, ghost, surface.element);
       if (!isElement(target)) continue;
+      // 动画作用域：幽灵子树里同样上溯到视觉卡克隆，卡做几何、直接子级淡出。
+      const animated = visualSurface(target) || target;
       const timing = timingFor(surface.kind);
       if (!timing || !(timing.durationMs > 0)) continue;
       // 退场几何：优先入场缓存；否则用 activeElement / 指针回退。矩形从克隆体读取
       // （原表面此时已脱离文档，getBoundingClientRect 为 0）。
-      const geometry = exitGeometryFor(surface.element, target);
-      const specs = specsFor(target, surface.kind, "out", geometry, timing);
+      const geometry = exitGeometryFor(surface.element, animated);
+      const specs = specsFor(animated, surface.kind, "out", geometry, timing);
       for (const spec of specs) {
         const animation = animator(spec.element, spec.keyframes, timing, spec.pseudoElement);
         if (!animation) continue;

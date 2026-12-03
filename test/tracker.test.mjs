@@ -170,6 +170,25 @@ describe("classifyAdded：新增子树分类", () => {
     assert.deepEqual(surfaceKinds(groups[0]), ["mask"]);
   });
 
+  test("搜索菜单：mount intent 指向卡内层 role=menu（tracker 不解析视觉卡）", () => {
+    const tracker = createSurfaceTracker();
+    const card = document.createElement("div");
+    card.setAttribute("data-menu-material", "");
+    const material = document.createElement("div");
+    material.className = "material";
+    const search = document.createElement("div");
+    search.className = "search";
+    const rows = document.createElement("div");
+    rows.className = "searchRows";
+    rows.setAttribute("role", "menu");
+    card.append(material, search, rows);
+    document.body.append(card);
+
+    const intents = tracker.classifyAdded(card);
+    assert.deepEqual(summary(intents), [{ kind: "menu", trigger: "mount", state: "mounted" }]);
+    assert.equal(intents[0].element, rows, "语义面仍是卡内层的 role 元素");
+  });
+
   test("非元素与排除区：返回空数组", () => {
     const tracker = createSurfaceTracker();
     const excludedMenu = buildMenu();

@@ -83,3 +83,8 @@ export const SURFACE_DEFS = {
 };
 
 export const SURFACE_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"]';
+
+// 宿主菜单的视觉卡标记（`MenuSurface`）。a11y 要求 `role="menu"` / `role="listbox"`
+// 落在卡内部的选项容器上，背景玻璃层 `div.material` 是卡的直接子级，因此动画目标
+// 需从 role 元素上溯到这张卡（见 utils.visualSurface）。
+export const MATERIAL_SELECTOR = "[data-menu-material]";

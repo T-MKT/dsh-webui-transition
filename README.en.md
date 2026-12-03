@@ -34,7 +34,7 @@ It only takes over the two surfaces the host does not animate, covering both ent
 
 | Surface | Semantic selector | Enter | Exit |
 | --- | --- | --- | --- |
-| Dropdown menus (including the model menu inside Settings) | `role="menu"` | Scales from the trigger's nearest edge/point (`.98`) + fades in, about 150ms by default, configurable | Reuses the entry origin, mirrored |
+| Dropdown menus (including the model menu inside Settings) | `role="menu"`, `role="listbox"` | Scales from the trigger's nearest edge/point (`.98`) + fades in, about 150ms by default, configurable; the animation scope is the **whole visual card** (walks up to `[data-menu-material]`, the host's `MenuSurface`), so a role nested inside the card still transitions as one card | Reuses the entry origin, mirrored |
 | Settings panel | `role="dialog"` + `data-dsh-transition-origin="center"` (marked by this plugin) | Scales from the panel's own center (`.98`) + fades in (about 220ms by default, configurable), independent of any trigger, always applied | Mirrored |
 | Other `role="dialog"` popover panels (such as the context usage panel) | `role="dialog"` (optionally with a mask) | Mask fades in (about 180ms by default, configurable); panel scales from the trigger (`.98`) + fades in (about 220ms by default, configurable) | Mirrored |
 
@@ -142,6 +142,7 @@ When the system "Reduce motion" setting is on (`prefers-reduced-motion: reduce`)
 - The menu container's `box-shadow` (the host elevation shadow) fades in/out together with the animation, so there is no "outline-only" frame at the start and no shadow left behind once the content has faded out.
 - If a direct child of the menu carries its own host CSS animation, the plugin briefly overrides its `opacity` (the fill is released when the animation settles); this only affects the edge case where the host animates a child's `opacity`.
 - The open/close blur lands on the **direct child elements** of menus and lists (the layer that already fades: the glass layer itself or a sibling of it), never on the surface element; `filter` would make the surface a backdrop root and break the child glass layer's `backdrop-filter` during the animation. `filter` does not clip, so the blurred pixels spill slightly past the menu's rounded corners; the child's opacity starts low on entry, so the spill fades with it.
+- The animation scope of a menu is the whole visual card: when the role sits inside the card (search menus, the workspace picker, the picker inside the chat-import dialog), the plugin walks up from the role element to the nearest `[data-menu-material]` (the host's `MenuSurface`), scales the whole card and fades its direct children in; third-party menu cards without that marker fall back to animating the role element itself. Role toggles inside the card (empty results ↔ results) only fade the content layer and do not replay the whole card.
 - If a direct child of the host already carries its own `filter`, that property is briefly overridden during the blur animation and released when the animation is cancelled.
 
 ## Architecture and Development

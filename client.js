@@ -114,6 +114,7 @@ var SURFACE_DEFS = {
   }
 };
 var SURFACE_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"]';
+var MATERIAL_SELECTOR = "[data-menu-material]";
 
 // src/utils.js
 function globalScope() {
@@ -240,6 +241,15 @@ function isExcluded(element) {
     return element.closest(HARD_EXCLUSION) !== null;
   } catch (error) {
     return false;
+  }
+}
+function visualSurface(element) {
+  if (!isElement(element)) return null;
+  if (typeof element.closest !== "function") return element;
+  try {
+    return element.closest(MATERIAL_SELECTOR) || element;
+  } catch (error) {
+    return element;
   }
 }
 
@@ -1864,15 +1874,16 @@ function createTransitionRuntime(options = {}) {
   function applyEntry(intent) {
     const element = intent.element;
     if (!isElement(element) || !isElementConnected(element)) return;
-    rememberFixedGeometry(element);
+    const target = intent.trigger === "mount" ? visualSurface(element) || element : element;
+    rememberFixedGeometry(target);
     if (intent.trigger === "visibility" && intent.state !== "visible") return;
     if (isReducedMotion()) return;
-    if (!canAnimate(element, intent.kind)) return;
+    if (!canAnimate(target, intent.kind)) return;
     const timing = timingFor(intent.kind);
     if (!timing || !(timing.durationMs > 0)) return;
-    const geometry = entryGeometryFor(element);
+    const geometry = entryGeometryFor(target);
     if (geometry) geometryCache.set(element, geometry);
-    const specs = specsFor(element, intent.kind, "in", geometry, timing);
+    const specs = specsFor(target, intent.kind, "in", geometry, timing);
     let created = 0;
     for (const spec of specs) {
       const animation = animator(spec.element, spec.keyframes, timing, spec.pseudoElement);
@@ -1920,10 +1931,11 @@ function createTransitionRuntime(options = {}) {
       if (!surface || !isElement(surface.element)) continue;
       const target = resolveClone(rootElement, ghost, surface.element);
       if (!isElement(target)) continue;
+      const animated = visualSurface(target) || target;
       const timing = timingFor(surface.kind);
       if (!timing || !(timing.durationMs > 0)) continue;
-      const geometry = exitGeometryFor(surface.element, target);
-      const specs = specsFor(target, surface.kind, "out", geometry, timing);
+      const geometry = exitGeometryFor(surface.element, animated);
+      const specs = specsFor(animated, surface.kind, "out", geometry, timing);
       for (const spec of specs) {
         const animation = animator(spec.element, spec.keyframes, timing, spec.pseudoElement);
         if (!animation) continue;

@@ -1047,3 +1047,171 @@ describe("runtime：菜单模糊半径透传", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// v2.1.2 动画作用域：role 落在菜单卡内层时，入场/退场按整张视觉卡
+// （[data-menu-material]）解析，卡做几何、卡的直接子级做透明度
+// （.agents/v2/v2.1.2/anim-scope.md §3.2.1–§3.2.2）。
+// ---------------------------------------------------------------------------
+
+// 卡 rect 与内层 role 容器 rect 取不同值：若解析成内层，transform-origin 会变成
+// SEARCH_ROWS_ORIGIN 而不是 SEARCH_CARD_ORIGIN。
+const SEARCH_CARD_RECT = MENU_RECT; // { left: 100, top: 100, width: 200, height: 100 }
+const SEARCH_ROWS_RECT = { left: 140, top: 120, width: 120, height: 60 };
+const SEARCH_CARD_ORIGIN = MENU_ORIGIN; // "100px 0px"
+const SEARCH_ROWS_ORIGIN = "60px 0px";
+
+/**
+ * 宿主搜索菜单卡：`div[data-menu-material] > .material + .search + .searchRows[role=menu]`。
+ * role 在卡内层的选项容器上（a11y 要求搜索框不是 option），视觉卡是外层带标记的 div。
+ */
+function buildSearchMenuCard() {
+  const card = document.createElement("div");
+  card.setAttribute("data-menu-material", "");
+  const material = document.createElement("div");
+  material.className = "material";
+  const search = document.createElement("div");
+  search.className = "search";
+  const rows = document.createElement("div");
+  rows.className = "searchRows";
+  rows.setAttribute("role", "menu");
+  card.append(material, search, rows);
+  stubRect(card, SEARCH_CARD_RECT);
+  stubRect(rows, SEARCH_ROWS_RECT);
+  return { card, material, search, rows };
+}
+
+describe("runtime：动画作用域（搜索菜单卡的视觉卡）", () => {
+  test("卡 mount：几何按卡的 rect 落在卡上，卡的直接子级各自淡入，role 元素不拿几何帧", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: MENU_SOURCE }) });
+    const { card, material, search, rows } = buildSearchMenuCard();
+    document.body.appendChild(card);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+
+    const cardCalls = animateCalls.filter((call) => call.element === card);
+    assert.equal(cardCalls.length, 1, "整卡只产生一条几何动画");
+    const cardCall = cardCalls[0];
+    assert.equal(
+      cardCall.keyframes[0].transformOrigin,
+      SEARCH_CARD_ORIGIN,
+      "transform-origin 按卡的 rect 计算",
+    );
+    assert.notEqual(
+      cardCall.keyframes[0].transformOrigin,
+      SEARCH_ROWS_ORIGIN,
+      "不应按内层 role 容器的 rect 计算",
+    );
+    assert.equal(Number(cardCall.keyframes[0].scale), 0.98, "卡从 .98 放大");
+    for (const frame of cardCall.keyframes) {
+      assert.equal(frame.opacity, undefined, "卡不写 opacity（透明度下沉到直接子级）");
+    }
+
+    const children = elementChildren(card);
+    assert.deepEqual(children, [material, search, rows], "夹具结构：卡有三个直接元素子级");
+    const childCalls = animateCalls.filter((call) => children.includes(call.element));
+    assert.equal(childCalls.length, children.length, "卡的每个直接元素子级各一条 opacity 动画");
+    for (const call of childCalls) {
+      assert.deepEqual(call.keyframes, [{ opacity: 0 }, { opacity: 1 }], "子级从透明淡入到自然值");
+    }
+    const rowsCall = childCalls.find((call) => call.element === rows);
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(rowsCall.keyframes[0], "transformOrigin"),
+      false,
+      "内层 role 容器只有 opacity 帧，没有几何帧",
+    );
+  });
+
+  test("卡内 role 属性切换：只动 role 元素（按自身 rect 做几何），卡不重播", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: MENU_SOURCE }) });
+    const card = document.createElement("div");
+    card.setAttribute("data-menu-material", "");
+    const material = document.createElement("div");
+    material.className = "material";
+    const rows = document.createElement("div");
+    rows.className = "searchRows";
+    card.append(material, rows);
+    stubRect(card, SEARCH_CARD_RECT);
+    stubRect(rows, SEARCH_ROWS_RECT);
+    document.body.appendChild(card);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+    assert.equal(animateCalls.length, 0, "卡挂载时还没有 role，不播动画");
+
+    // 「空结果 ↔ 有结果」：宿主只在卡内层增删 role，按 A2 不得解析成卡。
+    rows.setAttribute("role", "menu");
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+
+    const rowsCalls = animateCalls.filter((call) => call.element === rows);
+    assert.equal(rowsCalls.length, 1, "动画落在内层 role 容器上");
+    assert.equal(
+      rowsCalls[0].keyframes[0].transformOrigin,
+      SEARCH_ROWS_ORIGIN,
+      "几何按 role 元素自身的 rect 计算",
+    );
+    assert.equal(
+      animateCalls.filter((call) => call.element === card).length,
+      0,
+      "卡不播动画（不重播整卡）",
+    );
+  });
+
+  test("退场幽灵：整卡移除后卡克隆拿退场几何，直接子级淡出，role 容器无几何帧", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: MENU_SOURCE }) });
+    const stage = document.createElement("div");
+    document.body.appendChild(stage);
+    const { card, rows } = buildSearchMenuCard();
+    stage.appendChild(card);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+    await settleAnimations(); // 结清入场
+    resetAnimationLog();
+
+    card.remove();
+    await nextTask();
+
+    const ghost = document.querySelector("[data-dsh-transition-ghost]");
+    assert.ok(ghost, "退场应插入幽灵副本");
+    assert.ok(ghost.hasAttribute("data-menu-material"), "幽灵根是整卡克隆（保留视觉卡标记）");
+    assert.equal(ghost.parentElement, stage, "幽灵插回原位置");
+
+    const ghostSurfaceCall = animateCalls.find((call) => call.element === ghost);
+    assert.ok(ghostSurfaceCall, "整卡克隆应播退场几何动画");
+    assert.equal(
+      ghostSurfaceCall.keyframes[0].transformOrigin,
+      SEARCH_CARD_ORIGIN,
+      "退场复用入场缓存的卡 origin",
+    );
+    assert.deepEqual(
+      ghostSurfaceCall.keyframes.map((frame) => frame.scale),
+      ["1", "0.98"],
+      "退场从自然态缩回 .98",
+    );
+
+    const ghostChildren = elementChildren(ghost);
+    const ghostChildCalls = animateCalls.filter((call) => ghostChildren.includes(call.element));
+    assert.equal(ghostChildCalls.length, ghostChildren.length, "卡的每个直接子级各一条淡出");
+    for (const call of ghostChildCalls) {
+      assert.deepEqual(call.keyframes, [{ opacity: 1 }, { opacity: 0 }], "子级淡出到 0");
+    }
+
+    const ghostRows = ghost.querySelector(".searchRows");
+    assert.ok(ghostRows, "幽灵保留内层 role 容器");
+    const ghostRowsCall = animateCalls.find((call) => call.element === ghostRows);
+    assert.ok(ghostRowsCall, "内层 role 容器仍参与淡出");
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(ghostRowsCall.keyframes[0], "transformOrigin"),
+      false,
+      "内层 role 容器克隆没有几何帧",
+    );
+    assert.equal(ghostRows.getAttribute("role"), "menu", "克隆保留 role（语义面不改）");
+
+    await settleAnimations();
+    assert.equal(
+      document.querySelectorAll("[data-dsh-transition-ghost]").length,
+      0,
+      "全部退场动画 settle 后幽灵应被移除",
+    );
+  });
+});

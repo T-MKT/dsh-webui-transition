@@ -30,7 +30,7 @@ dsh-webui-transition/                         # 根包 = bundle + 主 client 插
 ├── assets/icons/logo.png                     # 插件清单图标（package.json.icon）
 ├── src/                                      # ESM 源码（esbuild 入口：src/browser.js）
 │   ├── defs.js                               # 常量（含宿主缓动 token 兜底）+ SURFACE_DEFS 表面描述符
-│   ├── utils.js                              # 通用小工具（CSS 解析 / 缓动白名单 / 默认依赖 / 语义工具）
+│   ├── utils.js                              # 通用小工具（CSS 解析 / 缓动白名单 / 默认依赖 / 语义工具 / 视觉卡解析）
 │   ├── policy.js                             # createPolicy：token / reduced-motion / 读取设置计算最终 timing（含缓动优先级、菜单模糊半径）
 │   ├── tracker.js                            # createSurfaceTracker：表面状态机 + DOM 分类
 │   ├── gate.js                               # createGate：兼容性门卫（WAAPI / CSS animation / CSS transition）
@@ -41,7 +41,7 @@ dsh-webui-transition/                         # 根包 = bundle + 主 client 插
 │   ├── origin.js                             # 交互捕获 / 触发源解析 / origin 几何
 │   ├── marker.js                             # 表面级中心原点标记契约 + 中心几何
 │   ├── frames.js                             # 纯帧函数：关键帧 + 动画规格拆分（含原点感知、伪元素玻璃、模糊帧、timing 覆盖）
-│   ├── runtime.js                            # createTransitionRuntime：观察 / 批量 / 入场 / 幽灵 / 清理
+│   ├── runtime.js                            # createTransitionRuntime：观察 / 批量 / 入场 / 幽灵 / 清理（入场与退场按视觉卡解析）
 │   └── browser.js                            # 唯一客户端入口：运行时 + 配置页注册 + 打标
 ├── scripts/
 │   └── build.mjs                             # 构建入口：单入口 cjs + __ModuleLoader__ factory 包装
@@ -51,6 +51,7 @@ dsh-webui-transition/                         # 根包 = bundle + 主 client 插
 │   ├── policy.test.mjs                       # token / clamp / 设置优先级与实时读取
 │   ├── tracker.test.mjs
 │   ├── gate.test.mjs
+│   ├── utils.test.mjs                        # 视觉卡解析（visualSurface）
 │   ├── settings.test.mjs                     # 主包设置契约（默认形状 / 逐字段清洗 / 范围 clamp / canonical JSON）
 │   ├── origin.test.mjs                       # 触发源解析 / 闸门 / 新鲜度 / 几何
 │   ├── frames.test.mjs                       # 关键帧 / 规格拆分 / timing 覆盖
