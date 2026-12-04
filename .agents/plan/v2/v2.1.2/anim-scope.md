@@ -114,7 +114,7 @@ export function visualSurface(element) // → Element | null
 
 #### 3.0.1 单独提交 plan 文档
 
-- [x] 只 `git add .agents/v2/v2.1.2/anim-scope.md`，提交 `docs(plan): v2.1.2 菜单动画作用域`；不 push。
+- [x] 只 `git add` 本文件，提交 `docs(plan): 菜单列表文字过渡问题`；不 push。（当时位于 `.agents/v2/v2.1.2/`，后由 `115f893` 整批迁入 `.agents/plan/`。）
 - **完成判据**：`git log -1 --name-only` 只显示该文件。
 
 ### 3.1 视觉卡契约（线性主干）
