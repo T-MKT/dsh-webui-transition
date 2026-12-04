@@ -114,35 +114,35 @@ export function visualSurface(element) // → Element | null
 
 #### 3.0.1 单独提交 plan 文档
 
-- [ ] 只 `git add .agents/v2/v2.1.2/anim-scope.md`，提交 `docs(plan): v2.1.2 菜单动画作用域`；不 push。
+- [x] 只 `git add .agents/v2/v2.1.2/anim-scope.md`，提交 `docs(plan): v2.1.2 菜单动画作用域`；不 push。
 - **完成判据**：`git log -1 --name-only` 只显示该文件。
 
 ### 3.1 视觉卡契约（线性主干）
 
 #### 3.1.1 defs / utils 提供 visualSurface，并用测试锁定语义面不变
 
-- [ ] `src/defs.js`：新增 `MATERIAL_SELECTOR`（见 §2.4），放在 `SURFACE_SELECTOR` 旁。
-- [ ] `src/utils.js`：新增 `visualSurface(element)`（见 §2.4）；从 `defs.js` 导入 `MATERIAL_SELECTOR`；防错风格与 `isExcluded` 一致（非元素 → null，`closest` 抛错 → 自身）。
-- [ ] `test/utils.test.mjs`：三条用例——`card[data-menu-material] > rows` 里的 `rows` 返回 `card`、`card` 自身返回 `card`；无该属性的元素返回自身；`null` / 文本节点 / 普通对象返回 `null`。
-- [ ] `test/tracker.test.mjs`：新增「搜索菜单：mount intent 指向卡内层 `role="menu"`」——`classifyAdded(card)` 只产出一个 intent，其 `element` 是内层 rows、`kind` 是 `menu`、`trigger` 是 `mount`（tracker 不解析视觉卡）。
+- [x] `src/defs.js`：新增 `MATERIAL_SELECTOR`（见 §2.4），放在 `SURFACE_SELECTOR` 旁。
+- [x] `src/utils.js`：新增 `visualSurface(element)`（见 §2.4）；从 `defs.js` 导入 `MATERIAL_SELECTOR`；防错风格与 `isExcluded` 一致（非元素 → null，`closest` 抛错 → 自身）。
+- [x] `test/utils.test.mjs`：三条用例——`card[data-menu-material] > rows` 里的 `rows` 返回 `card`、`card` 自身返回 `card`；无该属性的元素返回自身；`null` / 文本节点 / 普通对象返回 `null`。
+- [x] `test/tracker.test.mjs`：新增「搜索菜单：mount intent 指向卡内层 `role="menu"`」——`classifyAdded(card)` 只产出一个 intent，其 `element` 是内层 rows、`kind` 是 `menu`、`trigger` 是 `mount`（tracker 不解析视觉卡）。
 - **完成判据**：`node --test test/utils.test.mjs test/tracker.test.mjs` 通过。
 
 ### 3.2 运行时作用域（线性主干）
 
 #### 3.2.1 入场按视觉卡解析
 
-- [ ] `src/runtime.js`：导入 `visualSurface`；`applyEntry` 里 `const target = intent.trigger === "mount" ? visualSurface(element) || element : element;`，把 `rememberFixedGeometry` / `canAnimate` / `entryGeometryFor` / `specsFor` 的入参换成 `target`；`geometryCache.set(element, …)` 与 `markApplied(element, …)` 保持 role 元素为键。
-- [ ] 同文件注释：说明为什么只对 `mount` 解析（A2），以及卡做几何、卡的直接子级做透明度（A1）。
-- [ ] `test/runtime.test.mjs`：新增「动画作用域」用例组（夹具在本文件内新建：卡 `div[data-menu-material] > .material + 搜索框 wrapper + .searchRows[role=menu]`，不改 `test/helpers/env.mjs`）——
-  - [ ] 搜索菜单卡 mount：卡 rect 与内层 `.searchRows` rect 用不同值；断言卡的动画帧只有 `transformOrigin` / `scale`（无 `opacity`）、`transformOrigin` 按**卡** rect 计算（用内层 rect 会算出不同的原点，以此证明取的是卡），卡的直接子级（`.material`、搜索框 wrapper、`.searchRows`）各一条 `opacity`，且 `.searchRows` 的帧里没有 `transformOrigin`。
-  - [ ] 回归：`buildMenu()`（role 在卡上）的既有 mount 用例保持通过，无需改断言。
-  - [ ] 卡内 role 属性切换：先挂载没有 role 的卡，再给内层加 `role="menu"` 并 flush——动画落在 `.searchRows`（几何帧用它自己的 rect），卡上没有动画。
+- [x] `src/runtime.js`：导入 `visualSurface`；`applyEntry` 里 `const target = intent.trigger === "mount" ? visualSurface(element) || element : element;`，把 `rememberFixedGeometry` / `canAnimate` / `entryGeometryFor` / `specsFor` 的入参换成 `target`；`geometryCache.set(element, …)` 与 `markApplied(element, …)` 保持 role 元素为键。
+- [x] 同文件注释：说明为什么只对 `mount` 解析（A2），以及卡做几何、卡的直接子级做透明度（A1）。
+- [x] `test/runtime.test.mjs`：新增「动画作用域」用例组（夹具在本文件内新建：卡 `div[data-menu-material] > .material + 搜索框 wrapper + .searchRows[role=menu]`，不改 `test/helpers/env.mjs`）——
+  - [x] 搜索菜单卡 mount：卡 rect 与内层 `.searchRows` rect 用不同值；断言卡的动画帧只有 `transformOrigin` / `scale`（无 `opacity`）、`transformOrigin` 按**卡** rect 计算（用内层 rect 会算出不同的原点，以此证明取的是卡），卡的直接子级（`.material`、搜索框 wrapper、`.searchRows`）各一条 `opacity`，且 `.searchRows` 的帧里没有 `transformOrigin`。
+  - [x] 回归：`buildMenu()`（role 在卡上）的既有 mount 用例保持通过，无需改断言。
+  - [x] 卡内 role 属性切换：先挂载没有 role 的卡，再给内层加 `role="menu"` 并 flush——动画落在 `.searchRows`（几何帧用它自己的 rect），卡上没有动画。
 - **完成判据**：`node --test test/runtime.test.mjs` 通过。
 
 #### 3.2.2 退场幽灵按视觉卡解析
 
-- [ ] `src/runtime.js`：`playGhost` 在 `resolveClone` 后计算 `const animated = visualSurface(target) || target;`；`exitGeometryFor(surface.element, animated)` 与 `specsFor(animated, surface.kind, "out", …)` 都用它。
-- [ ] `test/runtime.test.mjs`：新增用例——搜索菜单卡入场 settle 后整卡移除：幽灵根就是卡克隆（带 `data-menu-material`）；卡的退场帧有 `transformOrigin`（与入场一致，来自 `geometryCache`）、`scale` 从 `1` 到 `0.98`；卡的每个直接子级各一条淡出到 `0`；`.searchRows` 克隆没有几何帧；`settleAnimations()` 后幽灵从 DOM 移除。
+- [x] `src/runtime.js`：`playGhost` 在 `resolveClone` 后计算 `const animated = visualSurface(target) || target;`；`exitGeometryFor(surface.element, animated)` 与 `specsFor(animated, surface.kind, "out", …)` 都用它。
+- [x] `test/runtime.test.mjs`：新增用例——搜索菜单卡入场 settle 后整卡移除：幽灵根就是卡克隆（带 `data-menu-material`）；卡的退场帧有 `transformOrigin`（与入场一致，来自 `geometryCache`）、`scale` 从 `1` 到 `0.98`；卡的每个直接子级各一条淡出到 `0`；`.searchRows` 克隆没有几何帧；`settleAnimations()` 后幽灵从 DOM 移除。
   （jsdom 的 computed `box-shadow` 为空，`naturalBoxShadow` 返回 `null`，测试不断言阴影帧；真实浏览器里卡的 elevation 阴影随几何同步淡出。）
 - **完成判据**：`node --test test/runtime.test.mjs` 通过。
 
@@ -150,19 +150,19 @@ export function visualSurface(element) // → Element | null
 
 #### 3.3.1 README / AGENTS / 构建 / 全量单测
 
-- [ ] `README.md` / `README.en.md`：覆盖范围表的菜单行（`role="menu"`，`role="listbox"` 共用同一套设置）补「动画范围是整张视觉卡（向上找 `[data-menu-material]`，即宿主 `MenuSurface`），role 落在卡内层时也整卡过渡」；已知边界补一条（role 在卡内层 → 按卡动画；无该标记的第三方菜单卡回退到 role 元素；卡内 role 属性切换只在内容层淡入，不重播整卡）。
-- [ ] `AGENTS.md`：项目地图中 `utils.js` 补「视觉卡解析」、`runtime.js` 补「入场/退场按视觉卡解析（`visualSurface`）」。
-- [ ] `pnpm build` 重新生成 `client.js`；确认产物差异只来自 `visualSurface` 与 `runtime` 的调用点（无新增导出）。
+- [x] `README.md` / `README.en.md`：覆盖范围表的菜单行（`role="menu"`，`role="listbox"` 共用同一套设置）补「动画范围是整张视觉卡（向上找 `[data-menu-material]`，即宿主 `MenuSurface`），role 落在卡内层时也整卡过渡」；已知边界补一条（role 在卡内层 → 按卡动画；无该标记的第三方菜单卡回退到 role 元素；卡内 role 属性切换只在内容层淡入，不重播整卡）。
+- [x] `AGENTS.md`：项目地图中 `utils.js` 补「视觉卡解析」、`runtime.js` 补「入场/退场按视觉卡解析（`visualSurface`）」。
+- [x] `pnpm build` 重新生成 `client.js`；确认产物差异只来自 `visualSurface` 与 `runtime` 的调用点（无新增导出）。
 - **完成判据**：`pnpm test` 全绿（pretest 会先 build）；`git status` 的改动文件与 §2.1 清单一致。
 
 #### 3.3.2 实机确认（用户）
 
-- [ ] 用户在 GUI 刷新后确认：输入触发菜单（`/`、`@`）、hero 工作区选择、chat-import 弹窗里的工作区选择在打开时**整卡**缩放 + 淡入、关闭时整卡淡出，搜索框不再单独留在固定背景上；不带搜索框的菜单（右键菜单、模型菜单等）与之前一致；玻璃层在动画期间仍然磨砂。
+- [x] 用户在 GUI 刷新后确认：输入触发菜单（`/`、`@`）、hero 工作区选择、chat-import 弹窗里的工作区选择在打开时**整卡**缩放 + 淡入、关闭时整卡淡出，搜索框不再单独留在固定背景上；不带搜索框的菜单（右键菜单、模型菜单等）与之前一致；玻璃层在动画期间仍然磨砂。
 - **完成判据**：用户确认；若有可见问题，按反馈在 §3.1–§3.2 内修正后重验。
 
 ### 3.4 提交（线性主干）
 
 #### 3.4.1 一次实现提交
 
-- [ ] `git add` §3.3.1 验证过的源码、测试、文档、`client.js`（plan 文档已在 §3.0.1 单独提交）；提交信息 body 注明 `plan: v2.1.2/anim-scope.md §3.1–3.3`；不 push。
+- [x] `git add` §3.3.1 验证过的源码、测试、文档、`client.js`（plan 文档已在 §3.0.1 单独提交）；提交信息 body 注明 `plan: v2.1.2/anim-scope.md §3.1–3.3`；不 push。
 - **完成判据**：`git log -1 --stat` 的文件清单与 §2.1 一致；提交前最后一次 `pnpm test` 仍全绿。
