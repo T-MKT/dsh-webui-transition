@@ -77,7 +77,8 @@ var SURFACE_DEFS = {
     opacityFrom: 0,
     splitFade: true,
     // 透明度下沉到直接元素子级
-    animateShadow: true
+    animateShadow: true,
+    origin: "trigger"
   },
   listbox: {
     role: "listbox",
@@ -88,7 +89,8 @@ var SURFACE_DEFS = {
     scaleFrom: 0.98,
     opacityFrom: 0,
     splitFade: true,
-    animateShadow: true
+    animateShadow: true,
+    origin: "trigger"
   },
   dialog: {
     role: "dialog",
@@ -99,7 +101,9 @@ var SURFACE_DEFS = {
     scaleFrom: 0.98,
     opacityFrom: 0,
     splitFade: false,
-    animateShadow: false
+    animateShadow: false,
+    // 模态卡片与全屏覆盖层取中心（判定在 runtime）；锚定弹层仍落到触发源。
+    origin: "center"
   },
   mask: {
     role: null,
@@ -114,6 +118,9 @@ var SURFACE_DEFS = {
   }
 };
 var SURFACE_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"]';
+function surfaceDefFor(kind) {
+  return SURFACE_DEFS[kind] || SURFACE_DEFS.menu;
+}
 var MATERIAL_SELECTOR = "[data-menu-material]";
 
 // src/utils.js
@@ -254,9 +261,6 @@ function visualSurface(element) {
 }
 
 // src/frames.js
-function surfaceDefFor(kind) {
-  return SURFACE_DEFS[kind] || SURFACE_DEFS.menu;
-}
 function geometryValuesFor(def, timing) {
   const source = timing && typeof timing === "object" ? timing : {};
   return {
@@ -973,93 +977,6 @@ function geometryForSource(source, surfaceRect) {
   }
 }
 
-// src/marker.js
-var ORIGIN_MARKER_ATTRIBUTE = "data-dsh-transition-origin";
-var ORIGIN_MARKER_CENTER = "center";
-function isCenterOriginSurface(element) {
-  if (!element || element.nodeType !== 1) return false;
-  try {
-    return element.getAttribute(ORIGIN_MARKER_ATTRIBUTE) === ORIGIN_MARKER_CENTER;
-  } catch (error) {
-    return false;
-  }
-}
-function centerGeometryFor(rect) {
-  const originX = rect.width / 2;
-  const originY = rect.height / 2;
-  return {
-    originX: originX === 0 ? 0 : originX,
-    originY: originY === 0 ? 0 : originY
-  };
-}
-
-// src/panel-marker.js
-var SETTINGS_PANEL_SELECTOR = '[role="dialog"][data-shortcut-modal="settings"]';
-function resolveDocument(options) {
-  if (options.document) return options.document;
-  try {
-    return typeof globalThis !== "undefined" && globalThis.document ? globalThis.document : null;
-  } catch (error) {
-    return null;
-  }
-}
-function resolveObserverCtor(options) {
-  if (typeof options.MutationObserver === "function") return options.MutationObserver;
-  try {
-    return typeof globalThis !== "undefined" && typeof globalThis.MutationObserver === "function" ? globalThis.MutationObserver : null;
-  } catch (error) {
-    return null;
-  }
-}
-function markAdded(node) {
-  if (!node || node.nodeType !== 1) return;
-  try {
-    if (node.matches(SETTINGS_PANEL_SELECTOR)) {
-      node.setAttribute(ORIGIN_MARKER_ATTRIBUTE, ORIGIN_MARKER_CENTER);
-    }
-    for (const panel of node.querySelectorAll(SETTINGS_PANEL_SELECTOR)) {
-      panel.setAttribute(ORIGIN_MARKER_ATTRIBUTE, ORIGIN_MARKER_CENTER);
-    }
-  } catch (error) {
-  }
-}
-function handleRecords(records) {
-  for (const record of records) {
-    try {
-      if (!record || record.type !== "childList" || !record.addedNodes) continue;
-      for (const node of Array.from(record.addedNodes)) markAdded(node);
-    } catch (error) {
-    }
-  }
-}
-function startPanelMarker(options = {}) {
-  const documentNode = resolveDocument(options);
-  const ObserverCtor = resolveObserverCtor(options);
-  const root = documentNode && documentNode.body;
-  if (!root || typeof ObserverCtor !== "function") return () => {
-  };
-  let observer = null;
-  try {
-    observer = new ObserverCtor(handleRecords);
-    observer.observe(root, { childList: true, subtree: true });
-  } catch (error) {
-    try {
-      if (observer) observer.disconnect();
-    } catch (disconnectError) {
-    }
-    return () => {
-    };
-  }
-  return function stop() {
-    if (!observer) return;
-    try {
-      observer.disconnect();
-    } catch (error) {
-    }
-    observer = null;
-  };
-}
-
 // src/settings.js
 var SETTINGS_KEY = "dsh.webui-transition.settings.v1";
 var SETTINGS_EVENT = "dsh-webui-transition/settings";
@@ -1302,6 +1219,26 @@ function createPolicy(options = {}) {
     timing,
     subscribe,
     dispose
+  };
+}
+
+// src/marker.js
+var ORIGIN_MARKER_ATTRIBUTE = "data-dsh-transition-origin";
+var ORIGIN_MARKER_CENTER = "center";
+function isCenterOriginSurface(element) {
+  if (!element || element.nodeType !== 1) return false;
+  try {
+    return element.getAttribute(ORIGIN_MARKER_ATTRIBUTE) === ORIGIN_MARKER_CENTER;
+  } catch (error) {
+    return false;
+  }
+}
+function centerGeometryFor(rect) {
+  const originX = rect.width / 2;
+  const originY = rect.height / 2;
+  return {
+    originX: originX === 0 ? 0 : originX,
+    originY: originY === 0 ? 0 : originY
   };
 }
 
@@ -1600,6 +1537,32 @@ function prepareGhost(element) {
     }
   }
 }
+var VIEWPORT_COVER_TOLERANCE_PX = 1;
+function viewportSize(documentNode) {
+  if (!documentNode) return null;
+  const documentElement = documentNode.documentElement;
+  const layoutWidth = documentElement ? Number(documentElement.clientWidth) : 0;
+  const layoutHeight = documentElement ? Number(documentElement.clientHeight) : 0;
+  if (layoutWidth > 0 && layoutHeight > 0) {
+    return { width: layoutWidth, height: layoutHeight };
+  }
+  const view = documentNode.defaultView;
+  const visualWidth = view ? Number(view.innerWidth) : 0;
+  const visualHeight = view ? Number(view.innerHeight) : 0;
+  if (visualWidth > 0 && visualHeight > 0) {
+    return { width: visualWidth, height: visualHeight };
+  }
+  return null;
+}
+function isModalOrFullscreen(element, rect) {
+  if (!isElement(element)) return false;
+  if (findMask(element)) return true;
+  if (!rect) return false;
+  const viewport = viewportSize(element.ownerDocument);
+  if (!viewport) return false;
+  const tolerance = VIEWPORT_COVER_TOLERANCE_PX;
+  return Math.abs(Number(rect.left)) <= tolerance && Math.abs(Number(rect.top)) <= tolerance && Math.abs(Number(rect.width) - viewport.width) <= tolerance && Math.abs(Number(rect.height) - viewport.height) <= tolerance;
+}
 function createTransitionRuntime(options = {}) {
   const policy = options.policy || createPolicy();
   const tracker = options.tracker || createSurfaceTracker();
@@ -1752,10 +1715,13 @@ function createTransitionRuntime(options = {}) {
     inline.setProperty("box-sizing", "border-box");
     inline.removeProperty("position-anchor");
   }
-  function entryGeometryFor(element) {
+  function entryGeometryFor(element, kind) {
     const rect = readSurfaceRect(element);
     if (!rect) return null;
     if (isCenterOriginSurface(element)) return centerGeometryFor(rect);
+    if (surfaceDefFor(kind).origin === "center" && isModalOrFullscreen(element, rect)) {
+      return centerGeometryFor(rect);
+    }
     const source = resolveSource(element);
     let geometry = source ? geometryForSource(source, rect) : null;
     if (!geometry && fallbackModeValue() === "pointer") {
@@ -1764,12 +1730,15 @@ function createTransitionRuntime(options = {}) {
     }
     return geometry;
   }
-  function exitGeometryFor(original, rectElement) {
+  function exitGeometryFor(original, rectElement, kind) {
     const cached = geometryCache.get(original);
     if (cached) return cached;
     const rect = readSurfaceRect(rectElement);
     if (!rect) return null;
     if (isCenterOriginSurface(original) || isCenterOriginSurface(rectElement)) {
+      return centerGeometryFor(rect);
+    }
+    if (surfaceDefFor(kind).origin === "center" && isModalOrFullscreen(rectElement, rect)) {
       return centerGeometryFor(rect);
     }
     const documentNode = root && root.nodeType === 9 ? root : root && root.ownerDocument;
@@ -1881,7 +1850,7 @@ function createTransitionRuntime(options = {}) {
     if (!canAnimate(target, intent.kind)) return;
     const timing = timingFor(intent.kind);
     if (!timing || !(timing.durationMs > 0)) return;
-    const geometry = entryGeometryFor(target);
+    const geometry = entryGeometryFor(target, intent.kind);
     if (geometry) geometryCache.set(element, geometry);
     const specs = specsFor(target, intent.kind, "in", geometry, timing);
     let created = 0;
@@ -1934,7 +1903,7 @@ function createTransitionRuntime(options = {}) {
       const animated = visualSurface(target) || target;
       const timing = timingFor(surface.kind);
       if (!timing || !(timing.durationMs > 0)) continue;
-      const geometry = exitGeometryFor(surface.element, animated);
+      const geometry = exitGeometryFor(surface.element, animated, surface.kind);
       const specs = specsFor(animated, surface.kind, "out", geometry, timing);
       for (const spec of specs) {
         const animation = animator(spec.element, spec.keyframes, timing, spec.pseudoElement);
@@ -1979,7 +1948,7 @@ function createTransitionRuntime(options = {}) {
       }
     }
   }
-  function handleRecords2(records) {
+  function handleRecords(records) {
     if (disposed) return;
     for (const record of records) {
       try {
@@ -2006,7 +1975,7 @@ function createTransitionRuntime(options = {}) {
     if (root.nodeType === 9) return root.body || root.documentElement || null;
     return root;
   }
-  function resolveObserverCtor2() {
+  function resolveObserverCtor() {
     const documentNode = root && root.nodeType === 9 ? root : root && root.ownerDocument;
     const view = documentNode && documentNode.defaultView;
     const scope = globalScope();
@@ -2016,7 +1985,7 @@ function createTransitionRuntime(options = {}) {
     if (disposed || started) return stop;
     const observationRoot = resolveObservationRoot();
     if (!observationRoot || typeof observationRoot.nodeType !== "number") return stop;
-    const ObserverCtor = resolveObserverCtor2();
+    const ObserverCtor = resolveObserverCtor();
     if (typeof ObserverCtor !== "function") return stop;
     try {
       tracker.scanRoot(observationRoot);
@@ -2029,7 +1998,7 @@ function createTransitionRuntime(options = {}) {
         unsubscribePolicy = null;
       }
     }
-    observer = new ObserverCtor(handleRecords2);
+    observer = new ObserverCtor(handleRecords);
     try {
       observer.observe(observationRoot, {
         subtree: true,
@@ -2580,7 +2549,6 @@ function apply(ctx) {
     ),
     "dsh-webui-transition: settings page"
   );
-  ctx.effect(() => startPanelMarker(), "dsh-webui-transition: settings panel origin marker");
 }
 
     return module.exports;

@@ -34,7 +34,12 @@ export const TOKEN_FALLBACK = {
   slowMs: 300,
 };
 
-// 冻结的时长/缩放策略表：kind → token / fallback / clamp / 入场缩放与透明度起点 / 动画拆分方式。
+// 冻结的时长/缩放策略表：kind → token / fallback / clamp / 入场缩放与透明度起点 / 动画拆分方式 /
+// 原点策略。`origin` 只有两种取值：
+// - `"trigger"`：按触发源（或指针回退）定位 `transform-origin`；
+// - `"center"`：允许以表面正中心缩放，但**是否真的取中心由 runtime 判定表面形态**
+//   （同级遮罩的模态卡片 / 铺满视口的全屏覆盖层）。dialog 的锚定弹层既无同级遮罩也不
+//   铺满视口，仍走触发源，因此这里只能声明「可中心」，不能直接改原点算法。
 export const SURFACE_DEFS = {
   menu: {
     role: "menu",
@@ -46,6 +51,7 @@ export const SURFACE_DEFS = {
     opacityFrom: 0,
     splitFade: true, // 透明度下沉到直接元素子级
     animateShadow: true,
+    origin: "trigger",
   },
   listbox: {
     role: "listbox",
@@ -57,6 +63,7 @@ export const SURFACE_DEFS = {
     opacityFrom: 0,
     splitFade: true,
     animateShadow: true,
+    origin: "trigger",
   },
   dialog: {
     role: "dialog",
@@ -68,6 +75,8 @@ export const SURFACE_DEFS = {
     opacityFrom: 0,
     splitFade: false,
     animateShadow: false,
+    // 模态卡片与全屏覆盖层取中心（判定在 runtime）；锚定弹层仍落到触发源。
+    origin: "center",
   },
   mask: {
     role: null,
@@ -83,6 +92,11 @@ export const SURFACE_DEFS = {
 };
 
 export const SURFACE_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"]';
+
+// 未知 kind 回退到 menu 描述符：所有读取表面策略的模块（frames / runtime）共用。
+export function surfaceDefFor(kind) {
+  return SURFACE_DEFS[kind] || SURFACE_DEFS.menu;
+}
 
 // 宿主菜单的视觉卡标记（`MenuSurface`）。a11y 要求 `role="menu"` / `role="listbox"`
 // 落在卡内部的选项容器上，背景玻璃层 `div.material` 是卡的直接子级，因此动画目标

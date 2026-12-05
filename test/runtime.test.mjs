@@ -3,7 +3,8 @@
  *
  * 依据：.plan/v0.2.0/plan-b-rewrite.md §3.7（模块设计）、§4（冻结签名）、§5.5（runtime 测试要点）；
  * .agents/plan/v0.3.0/origin-aware-and-settings.md §3.4（origin 接线与回退）；
- * .agents/plan/v2.1.0/blur.md §3.2.3（菜单模糊半径的端到端透传）。
+ * .agents/plan/v2.1.0/blur.md §3.2.3（菜单模糊半径的端到端透传）；
+ * .agents/plan/v2/v2.1.2/dialog.md §3.3.1（dialog 按形态取原点、标记机制改测 opt-in）。
  *
  * 装配方式：
  * - jsdom / token / fake animate / fake matchMedia / 可控 rAF 全部来自 test/helpers/env.mjs；
@@ -692,27 +693,28 @@ describe("runtime：原点感知与回退", () => {
 });
 
 // ---------------------------------------------------------------------------
-// v1.0.0 中心原点标记表面：设置面板无条件以正中心缩放（v1.0.0 §3.1.1）
+// 表面级中心原点标记（opt-in）：命中标记的表面无条件以正中心缩放
+// （v1.0.0 §3.1.1 的机制保留；v2.1.2 起本插件不再自动打标）
 // ---------------------------------------------------------------------------
 
 const CENTER_ORIGIN = "200px 150px"; // DIALOG_RECT 400×300 的中心
 
-/** 标记设置面板装配：buildSettingsOverlay + 面板矩形 + 中心原点标记。 */
-function markSettingsPanel() {
-  const overlay = buildSettingsOverlay();
-  stubRect(overlay.panel, DIALOG_RECT);
-  overlay.panel.setAttribute(ORIGIN_MARKER_ATTRIBUTE, ORIGIN_MARKER_CENTER);
-  return overlay;
+/** opt-in 标记装配：无同级遮罩的玻璃面板 + 面板矩形 + 中心原点标记。 */
+function markGlassPanel() {
+  const panel = buildGlassPanel();
+  stubRect(panel, DIALOG_RECT);
+  panel.setAttribute(ORIGIN_MARKER_ATTRIBUTE, ORIGIN_MARKER_CENTER);
+  return panel;
 }
 
-describe("runtime：中心原点标记表面", () => {
+describe("runtime：表面级中心原点标记（opt-in）", () => {
   test("标记面板 + 无触发源：仍播表面几何动画，原点为面板中心且不解析触发源", async () => {
     const harness = createHarness({
       origin: createFakeOrigin({ source: null }),
       fallbackMode: () => "fade",
     });
-    const { overlay, panel } = markSettingsPanel();
-    document.body.appendChild(overlay);
+    const panel = markGlassPanel();
+    document.body.appendChild(panel);
     await nextTask();
     flushAllFrames(harness.scheduler);
 
@@ -725,8 +727,8 @@ describe("runtime：中心原点标记表面", () => {
 
   test("标记面板 + 有触发源：忽略触发源，仍取面板中心", async () => {
     const harness = createHarness({ origin: createFakeOrigin({ source: DIALOG_SOURCE }) });
-    const { overlay, panel } = markSettingsPanel();
-    document.body.appendChild(overlay);
+    const panel = markGlassPanel();
+    document.body.appendChild(panel);
     await nextTask();
     flushAllFrames(harness.scheduler);
 
@@ -740,8 +742,8 @@ describe("runtime：中心原点标记表面", () => {
     const harness = createHarness({ origin: createFakeOrigin({ source: DIALOG_SOURCE }) });
     const stage = document.createElement("div");
     document.body.appendChild(stage);
-    const { overlay, panel } = markSettingsPanel();
-    stage.appendChild(overlay);
+    const panel = markGlassPanel();
+    stage.appendChild(panel);
     await nextTask();
     flushAllFrames(harness.scheduler);
     await settleAnimations(); // 结清入场
@@ -757,6 +759,104 @@ describe("runtime：中心原点标记表面", () => {
     const surfaceCall = animateCalls.find((call) => call.element === ghost);
     assert.ok(surfaceCall, "幽灵应播退场动画");
     assert.equal(surfaceCall.keyframes[0].transformOrigin, CENTER_ORIGIN, "幽灵复用中心 origin");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// v2.1.2 dialog 按形态取原点：模态卡片 / 全屏覆盖层取中心，锚定弹层仍走触发源
+// ---------------------------------------------------------------------------
+
+const FULLSCREEN_RECT = { left: 0, top: 0, width: 1024, height: 768 }; // jsdom 视口 1024×768
+const FULLSCREEN_ORIGIN = "512px 384px";
+// 四周各留 12px 的大弹层（日程 picker）：几乎铺满视图，但不是全屏。
+const INSET_DIALOG_RECT = { left: 12, top: 12, width: 1000, height: 744 };
+const INSET_DIALOG_ORIGIN = "338px 78px"; // DIALOG_SOURCE 投影到内缩 12px 的矩形
+
+/** 全屏覆盖层的语义面：role=dialog 直接挂在 body 下，没有同级遮罩。 */
+function buildCoverageDialog() {
+  const dialog = document.createElement("div");
+  dialog.className = "dialog-backdrop";
+  dialog.setAttribute("role", "dialog");
+  return dialog;
+}
+
+describe("runtime：dialog 按形态取原点", () => {
+  test("模态卡片（同级遮罩）：取面板中心，不解析触发源、不做指针回退", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: DIALOG_SOURCE }) });
+    const { overlay, panel } = buildSettingsOverlay();
+    stubRect(panel, DIALOG_RECT);
+    document.body.appendChild(overlay);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+
+    const surfaceCall = animateCalls.find((call) => call.element === panel);
+    assert.ok(surfaceCall, "模态卡片应播表面几何动画");
+    assert.equal(surfaceCall.keyframes[0].transformOrigin, CENTER_ORIGIN, "模态卡片取面板中心");
+    assert.equal(harness.origin.state.resolveCalls, 0, "模态卡片跳过触发源解析");
+    assert.equal(harness.origin.state.pointCalls, 0, "模态卡片不做指针回退");
+  });
+
+  test("全屏覆盖层（铺满视口）：取中心，视口尺寸回退 visual window", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: DIALOG_SOURCE }) });
+    const dialog = buildCoverageDialog();
+    stubRect(dialog, FULLSCREEN_RECT);
+    document.body.appendChild(dialog);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+
+    const surfaceCall = animateCalls.find((call) => call.element === dialog);
+    assert.ok(surfaceCall, "全屏覆盖层应播表面几何动画");
+    assert.equal(surfaceCall.keyframes[0].transformOrigin, FULLSCREEN_ORIGIN, "全屏覆盖层取中心");
+    assert.equal(harness.origin.state.resolveCalls, 0, "全屏覆盖层跳过触发源解析");
+  });
+
+  test("四周留 12px 的大弹层（日程 picker）：仍按触发源定位，不误判为全屏", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: DIALOG_SOURCE }) });
+    const dialog = buildCoverageDialog();
+    stubRect(dialog, INSET_DIALOG_RECT);
+    document.body.appendChild(dialog);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+
+    const surfaceCall = animateCalls.find((call) => call.element === dialog);
+    assert.ok(surfaceCall, "锚定弹层应播表面几何动画");
+    assert.equal(
+      surfaceCall.keyframes[0].transformOrigin,
+      INSET_DIALOG_ORIGIN,
+      "几乎铺满视图仍走触发源",
+    );
+    assert.equal(harness.origin.state.resolveCalls, 1, "锚定弹层解析一次触发源");
+  });
+
+  test("模态卡片退场幽灵：复用入场缓存的中心 origin", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: DIALOG_SOURCE }) });
+    const stage = document.createElement("div");
+    document.body.appendChild(stage);
+    const { overlay, panel } = buildSettingsOverlay();
+    stubRect(panel, DIALOG_RECT);
+    stage.appendChild(overlay);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+    await settleAnimations(); // 结清入场
+    resetAnimationLog();
+
+    overlay.remove();
+    await nextTask();
+
+    const ghost = document.querySelector("[data-dsh-transition-ghost]");
+    assert.ok(ghost, "模态卡片退场应产生幽灵");
+    const geometryCalls = animateCalls.filter(
+      (call) =>
+        (call.element === ghost || (ghost.contains && ghost.contains(call.element))) &&
+        call.keyframes[0] &&
+        "transformOrigin" in call.keyframes[0],
+    );
+    assert.equal(geometryCalls.length, 1, "只有面板克隆播表面几何帧");
+    assert.equal(
+      geometryCalls[0].keyframes[0].transformOrigin,
+      CENTER_ORIGIN,
+      "幽灵复用入场缓存的中心 origin",
+    );
   });
 });
 

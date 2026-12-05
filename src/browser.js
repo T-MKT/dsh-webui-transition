@@ -8,7 +8,7 @@
  * v0.3.0：读取设置（无锚点回退方式），订阅 Cordis 事件（同标签页即时生效）
  * 与 window `storage` 事件（跨标签页兜底）；设置变更只更新内存值，不重建 runtime。
  * v1.1.0：设置闭包交给 policy，`timing(kind)` 每次读取最新快照（时长 / 缩放 / 透明度起点）。
- * v1.2.0：唯一 client 插件——过渡动画运行时 + 插件详情页配置表单 + 设置面板打标。
+ * v1.2.0：唯一 client 插件——过渡动画运行时 + 插件详情页配置表单。
  * 配置表单注册到 `plugins.bundle.config`（键为根包名），Settings 侧栏不再有该页。
  * 依据：.agents/plan/v1.2.0/plugin-page-config.md §2.2 / §2.3。
  */
@@ -16,7 +16,6 @@
 import { animationSpecsFor, exitKeyframesFor, fadeKeyframesFor, keyframesFor } from "./frames.js";
 import { createGate } from "./gate.js";
 import { createInteractionTracker } from "./origin.js";
-import { startPanelMarker } from "./panel-marker.js";
 import { createPolicy } from "./policy.js";
 import { createTransitionRuntime } from "./runtime.js";
 import { NS, en, zh } from "./settings-locale.js";
@@ -93,8 +92,6 @@ function apply(ctx) {
       ),
     "dsh-webui-transition: settings page",
   );
-
-  ctx.effect(() => startPanelMarker(), "dsh-webui-transition: settings panel origin marker");
 }
 
 export {
