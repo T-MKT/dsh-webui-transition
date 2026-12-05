@@ -861,6 +861,69 @@ describe("runtime：dialog 按形态取原点", () => {
 });
 
 // ---------------------------------------------------------------------------
+// v2.1.2 缺陷修复：宿主 document-portal 包装层卸载时补出退场
+// 宿主先移除包装层、再从已脱离的包装层里摘掉弹层，观察者只看到「已空的包装层」。
+// ---------------------------------------------------------------------------
+
+describe("runtime：document-portal 包装层退场", () => {
+  /** 宿主 useDocumentPortal 的结构：body > [data-document-portal](display:contents) > overlay。 */
+  function buildPortalLayer() {
+    const layer = document.createElement("div");
+    layer.setAttribute("data-document-portal", "");
+    layer.style.display = "contents";
+    const { overlay, panel } = buildSettingsOverlay();
+    stubRect(panel, DIALOG_RECT);
+    layer.appendChild(overlay);
+    return { layer, overlay };
+  }
+
+  test("宿主先移除包装层、再摘掉弹层：仍补出退场幽灵并按中心 origin 退场", async () => {
+    const harness = createHarness({ origin: createFakeOrigin({ source: DIALOG_SOURCE }) });
+    const { layer, overlay } = buildPortalLayer();
+    document.body.appendChild(layer);
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+    await settleAnimations(); // 结清入场
+    resetAnimationLog();
+
+    // React 的卸载顺序：包装层先从 body 摘掉，弹层根节点随后才从（已脱离的）包装层里摘掉，
+    // MutationObserver 只看到「已空的包装层」被移除。
+    layer.remove();
+    overlay.remove();
+    await nextTask();
+    flushAllFrames(harness.scheduler);
+
+    const ghost = document.querySelector("[data-dsh-transition-ghost]");
+    assert.ok(ghost, "包装层卸载应补出退场幽灵");
+    assert.equal(ghost.parentElement, document.body, "幽灵插回包装层原位置（body）");
+    assert.equal(animateCalls.length, 2, "面板几何 + 遮罩透明度两条退场动画");
+
+    const clonedPanel = ghost.querySelector('[role="dialog"]');
+    const geometryCall = animateCalls.find((call) => call.element === clonedPanel);
+    assert.ok(geometryCall, "补出的幽灵应播面板几何退场动画");
+    assert.equal(geometryCall.keyframes[0].opacity, 1, "退场从自然透明度开始");
+    assert.equal(
+      geometryCall.keyframes[0].transformOrigin,
+      CENTER_ORIGIN,
+      "复用入场缓存的中心 origin",
+    );
+
+    const clonedMask = ghost.querySelector('[aria-hidden="true"]');
+    assert.ok(
+      animateCalls.some((call) => call.element === clonedMask),
+      "遮罩克隆应播退场动画",
+    );
+
+    await settleAnimations();
+    assert.equal(
+      document.querySelectorAll("[data-dsh-transition-ghost]").length,
+      0,
+      "settle 后幽灵应被移除",
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
 // v0.2.0 伪元素玻璃：表面不做 opacity，伪元素自身经 WAAPI pseudoElement 淡入淡出
 // ---------------------------------------------------------------------------
 

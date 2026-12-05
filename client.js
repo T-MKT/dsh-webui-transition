@@ -118,6 +118,7 @@ var SURFACE_DEFS = {
   }
 };
 var SURFACE_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"]';
+var PORTAL_SELECTOR = "[data-document-portal]";
 function surfaceDefFor(kind) {
   return SURFACE_DEFS[kind] || SURFACE_DEFS.menu;
 }
@@ -1563,6 +1564,22 @@ function isModalOrFullscreen(element, rect) {
   const tolerance = VIEWPORT_COVER_TOLERANCE_PX;
   return Math.abs(Number(rect.left)) <= tolerance && Math.abs(Number(rect.top)) <= tolerance && Math.abs(Number(rect.width) - viewport.width) <= tolerance && Math.abs(Number(rect.height) - viewport.height) <= tolerance;
 }
+function matchesSelector(element, selector) {
+  if (!isElement(element) || typeof element.matches !== "function") return false;
+  try {
+    return element.matches(selector);
+  } catch (error) {
+    return false;
+  }
+}
+function closestSelector(element, selector) {
+  if (!isElement(element) || typeof element.closest !== "function") return null;
+  try {
+    return element.closest(selector);
+  } catch (error) {
+    return null;
+  }
+}
 function createTransitionRuntime(options = {}) {
   const policy = options.policy || createPolicy();
   const tracker = options.tracker || createSurfaceTracker();
@@ -1576,6 +1593,7 @@ function createTransitionRuntime(options = {}) {
   const fallbackMode = typeof options.fallbackMode === "function" ? options.fallbackMode : () => "fade";
   let geometryCache = /* @__PURE__ */ new WeakMap();
   const fixedGeometry = /* @__PURE__ */ new Map();
+  const portalSurfaces = /* @__PURE__ */ new Map();
   let geometryView = null;
   function specsFor(element, kind, direction, geometry, timing) {
     return animationSpecsFor(element, kind, direction, supportsIndependentTransforms(), {
@@ -1606,6 +1624,35 @@ function createTransitionRuntime(options = {}) {
     } catch (error) {
       return null;
     }
+  }
+  function rememberPortalSurface(element) {
+    const wrapper = closestSelector(element, PORTAL_SELECTOR);
+    if (!wrapper) return;
+    let surfaces = portalSurfaces.get(wrapper);
+    if (!surfaces) {
+      surfaces = /* @__PURE__ */ new Set();
+      portalSurfaces.set(wrapper, surfaces);
+    }
+    surfaces.add(element);
+  }
+  function portalRemovalGroups(node) {
+    if (!matchesSelector(node, PORTAL_SELECTOR)) return [];
+    const surfaces = portalSurfaces.get(node);
+    portalSurfaces.delete(node);
+    if (!surfaces) return [];
+    const roots = /* @__PURE__ */ new Set();
+    for (const element of surfaces) {
+      if (!isElement(element) || isElementConnected(element)) continue;
+      let root2 = element;
+      while (root2.parentElement) root2 = root2.parentElement;
+      if (root2 !== element) roots.add(root2);
+    }
+    const groups = [];
+    for (const root2 of roots) {
+      const recovered = tracker.classifyRemoval(root2) || [];
+      for (const group of recovered) groups.push(group);
+    }
+    return groups;
   }
   function readSurfaceRect(element) {
     if (!isElement(element) || typeof element.getBoundingClientRect !== "function") return null;
@@ -1843,6 +1890,7 @@ function createTransitionRuntime(options = {}) {
   function applyEntry(intent) {
     const element = intent.element;
     if (!isElement(element) || !isElementConnected(element)) return;
+    rememberPortalSurface(element);
     const target = intent.trigger === "mount" ? visualSurface(element) || element : element;
     rememberFixedGeometry(target);
     if (intent.trigger === "visibility" && intent.state !== "visible") return;
@@ -1944,7 +1992,13 @@ function createTransitionRuntime(options = {}) {
     if (record.removedNodes) {
       for (const node of Array.from(record.removedNodes)) {
         const groups = tracker.classifyRemoval(node) || [];
+        if (groups.length === 0) {
+          const recovered = portalRemovalGroups(node);
+          for (const group of recovered) playGhost(group, record.target, record.nextSibling);
+          continue;
+        }
         for (const group of groups) playGhost(group, record.target, record.nextSibling);
+        portalSurfaces.delete(node);
       }
     }
   }
@@ -2043,6 +2097,7 @@ function createTransitionRuntime(options = {}) {
     lastApplied = /* @__PURE__ */ new WeakMap();
     geometryCache = /* @__PURE__ */ new WeakMap();
     fixedGeometry.clear();
+    portalSurfaces.clear();
     uninstallGeometryListeners();
     cancelOwnedAnimations();
     for (const ghost of Array.from(ghosts)) removeGhost(ghost);

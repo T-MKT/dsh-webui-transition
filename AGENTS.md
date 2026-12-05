@@ -40,7 +40,7 @@ dsh-webui-transition/                         # 根包 = bundle + 主 client 插
 │   ├── origin.js                             # 交互捕获 / 触发源解析 / origin 几何
 │   ├── marker.js                             # 表面级中心原点标记契约（opt-in，无自动打标方）+ 中心几何
 │   ├── frames.js                             # 纯帧函数：关键帧 + 动画规格拆分（含原点感知、伪元素玻璃、模糊帧、timing 覆盖）
-│   ├── runtime.js                            # createTransitionRuntime：观察 / 批量 / 入场 / 幽灵 / 清理（入场与退场按视觉卡解析；dialog 按形态取中心 / 触发源原点）
+│   ├── runtime.js                            # createTransitionRuntime：观察 / 批量 / 入场 / 幽灵 / 清理（入场与退场按视觉卡解析；dialog 按形态取中心 / 触发源原点；document-portal 包装层卸载时按入场记录补退场）
 │   └── browser.js                            # 唯一客户端入口：运行时 + 配置页注册
 ├── scripts/
 │   └── build.mjs                             # 构建入口：单入口 cjs + __ModuleLoader__ factory 包装

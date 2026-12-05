@@ -257,18 +257,18 @@ const VIEWPORT_COVER_TOLERANCE_PX = 1
 
 #### 4.1.1 defs / runtime 补门户退场
 
-- [ ] `src/defs.js`：新增 `PORTAL_SELECTOR = "[data-document-portal]"`（宿主文档级 portal 包装层标记）。
-- [ ] `src/runtime.js`：入场登记包装层内的表面（含门卫拒绝的宿主自播表面）；`handleRecord` 的 removedNodes 分支在 `classifyRemoval` 为空且节点是包装层时补出退场组；`stop()` 清空登记。
+- [x] `src/defs.js`：新增 `PORTAL_SELECTOR = "[data-document-portal]"`（宿主文档级 portal 包装层标记）。
+- [x] `src/runtime.js`：入场登记包装层内的表面（含门卫拒绝的宿主自播表面）；`handleRecord` 的 removedNodes 分支在 `classifyRemoval` 为空且节点是包装层时补出退场组；`stop()` 清空登记。
 - **完成判据**：`node --test test/runtime.test.mjs` 中新增用例通过。
 
 #### 4.1.2 测试：模拟宿主卸载顺序
 
-- [ ] `test/runtime.test.mjs`：新增「document-portal 包装层退场」用例——`div[data-document-portal]`（`display: contents`）包 `buildSettingsOverlay()`，入场 settle 后按宿主顺序先 `layer.remove()` 再 `overlay.remove()`，断言幽灵插回 body、面板克隆按入场中心 origin 退场、遮罩克隆同时淡出、settle 后幽灵移除。
+- [x] `test/runtime.test.mjs`：新增「document-portal 包装层退场」用例——`div[data-document-portal]`（`display: contents`）包 `buildSettingsOverlay()`，入场 settle 后按宿主顺序先 `layer.remove()` 再 `overlay.remove()`，断言幽灵插回 body、面板克隆按入场中心 origin 退场、遮罩克隆同时淡出、settle 后幽灵移除。
 - **完成判据**：`pnpm test` 全绿。
 
 #### 4.1.3 文档、构建与提交
 
-- [ ] `README.md` / `README.en.md`：已知边界补「宿主 document-portal 包装层的卸载顺序与补退场」；架构清单 `runtime.js` 补一句。
-- [ ] `AGENTS.md`：项目地图 `runtime.js` 补「document-portal 包装层卸载时按入场记录补退场」。
-- [ ] `pnpm build` 重建 `client.js`；提交 `fix(ghost): document-portal 包装层卸载时补出退场幽灵`，body 注明 `plan: .agents/plan/v2/v2.1.2/dialog.md §4`；不 push。
+- [x] `README.md` / `README.en.md`：已知边界补「宿主 document-portal 包装层的卸载顺序与补退场」；架构清单 `runtime.js` 补一句。
+- [x] `AGENTS.md`：项目地图 `runtime.js` 补「document-portal 包装层卸载时按入场记录补退场」。
+- [x] `pnpm build` 重建 `client.js`；提交 `fix(ghost): document-portal 包装层卸载时补出退场幽灵`，body 注明 `plan: .agents/plan/v2/v2.1.2/dialog.md §4`；不 push。
 - **完成判据**：`pnpm test` 全绿；`git status` 只含本节涉及的文件。

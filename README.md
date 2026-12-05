@@ -148,6 +148,7 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 - 菜单动画的作用域是整张视觉卡：role 落在卡内层（带搜索框的菜单、工作区选择、chat-import 弹窗里的工作区选择）时，插件从 role 元素向上找最近的 `[data-menu-material]`（宿主 `MenuSurface`），按整卡缩放、卡的直接子级淡入；没有该标记的第三方菜单卡回退为对 role 元素本身动画。卡内 role 属性切换（空结果 ↔ 有结果）只在内容层淡入，不重播整卡。
 - 宿主某个直接子级自带 `filter` 时，模糊动画期间该属性会被临时覆盖，动画结束随取消动画释放。
 - 自身即遮罩的全屏 dialog（图片灯箱、PlatformOverlay、窄屏设置面板）在缩放动画期间四周约 1% 露边，属有意接受，不加保护。
+- 宿主 `useDocumentPortal` 把弹层渲染在 body 下 `div[data-document-portal]`（`display: contents`）里；React 卸载时先移除包装层、再从已脱离的包装层里摘掉弹层根节点，观察者只看到「已空的包装层」。插件在入场时登记包装层内的表面，据此补出退场幽灵；否则设置面板等经该 portal 渲染的弹层会在关闭时瞬时消失。
 
 ## 实现架构与开发
 
@@ -164,7 +165,7 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 - `origin.js`（交互捕获、触发源解析与 origin 几何）
 - `marker.js`（表面级中心原点标记契约：opt-in，本插件不再自动打标；命中标记即无条件取中心，另含中心几何）
 - `frames.js`（纯关键帧函数，含原点感知几何、伪元素玻璃拆分、模糊帧与 timing 覆盖）
-- `runtime.js`（观察、批量、入场与退场幽灵；dialog 按形态取中心 / 触发源原点）
+- `runtime.js`（观察、批量、入场与退场幽灵；dialog 按形态取中心 / 触发源原点；document-portal 包装层卸载时按入场记录补退场）
 - `browser.js`（唯一入口：运行时 + 配置页注册）。入口经 esbuild 打成 cjs，再包进 `__ModuleLoader__.load({ id, factory })`，产出根目录的 classic script `client.js`。
 
 `client.js` 是构建产物，由 `pnpm build` 生成，**不要手改**；改实现请改 `src/` 后重新构建。

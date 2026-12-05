@@ -93,6 +93,11 @@ export const SURFACE_DEFS = {
 
 export const SURFACE_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"]';
 
+// 宿主文档级 portal 包装层（`useDocumentPortal`）：`display: contents` 的 body 子级，
+// 设置面板等弹层渲染在它内部。宿主卸载时 React 先移除包装层、再从已脱离的包装层里
+// 摘掉弹层根节点，观察者只看到「已空的包装层」被移除，runtime 需靠入场记录补退场。
+export const PORTAL_SELECTOR = "[data-document-portal]";
+
 // 未知 kind 回退到 menu 描述符：所有读取表面策略的模块（frames / runtime）共用。
 export function surfaceDefFor(kind) {
   return SURFACE_DEFS[kind] || SURFACE_DEFS.menu;

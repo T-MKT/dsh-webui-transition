@@ -21,7 +21,7 @@
  * 旧名 `createMotionRuntime` 不保留（AGENTS.md：不保留向后兼容性）。
  */
 
-import { OBSERVED_ATTRIBUTES, surfaceDefFor } from "./defs.js";
+import { OBSERVED_ATTRIBUTES, PORTAL_SELECTOR, surfaceDefFor } from "./defs.js";
 import { animationSpecsFor } from "./frames.js";
 import { createGate } from "./gate.js";
 import { centerGeometryFor, isCenterOriginSurface } from "./marker.js";
@@ -232,6 +232,27 @@ function isModalOrFullscreen(element, rect) {
   );
 }
 
+// 宿主文档级 portal 包装层里的弹层：React 卸载时先移除包装层、再从已脱离的包装层里
+// 摘掉弹层根节点，MutationObserver 只看到「已空的包装层」。runtime 靠入场登记的表面
+// 反查已脱离但结构完整的根节点（overlay），补出退场组。
+function matchesSelector(element, selector) {
+  if (!isElement(element) || typeof element.matches !== "function") return false;
+  try {
+    return element.matches(selector);
+  } catch (error) {
+    return false;
+  }
+}
+
+function closestSelector(element, selector) {
+  if (!isElement(element) || typeof element.closest !== "function") return null;
+  try {
+    return element.closest(selector);
+  } catch (error) {
+    return null;
+  }
+}
+
 // ===========================================================================
 // 运行时
 // ===========================================================================
@@ -256,6 +277,9 @@ export function createTransitionRuntime(options = {}) {
   let geometryCache = new WeakMap();
   // 固定定位表面的最后几何快照：幽灵克隆后锚点与宿主布局都可能失效，退场时按它钉住。
   const fixedGeometry = new Map();
+  // 宿主 document-portal 包装层 → 期间入场过的表面元素。包装层被移除时其子节点已
+  // 被宿主先摘空，退场只能靠这份记录反查根节点。
+  const portalSurfaces = new Map();
   let geometryView = null;
 
   // 规格只依赖「表面 + kind + 方向 + 几何 + timing」，入场与退场幽灵共用同一套拆分规则。
@@ -295,6 +319,40 @@ export function createTransitionRuntime(options = {}) {
     } catch (error) {
       return null;
     }
+  }
+
+  // 表面入场时登记它所在的宿主 document-portal 包装层（没有则忽略）。
+  function rememberPortalSurface(element) {
+    const wrapper = closestSelector(element, PORTAL_SELECTOR);
+    if (!wrapper) return;
+    let surfaces = portalSurfaces.get(wrapper);
+    if (!surfaces) {
+      surfaces = new Set();
+      portalSurfaces.set(wrapper, surfaces);
+    }
+    surfaces.add(element);
+  }
+
+  // 包装层被移除且自身已没有语义面时，从入场记录重建退场组：
+  // 表面元素虽已脱离文档，其所在的根节点（overlay）结构完整，可直接克隆。
+  function portalRemovalGroups(node) {
+    if (!matchesSelector(node, PORTAL_SELECTOR)) return [];
+    const surfaces = portalSurfaces.get(node);
+    portalSurfaces.delete(node);
+    if (!surfaces) return [];
+    const roots = new Set();
+    for (const element of surfaces) {
+      if (!isElement(element) || isElementConnected(element)) continue;
+      let root = element;
+      while (root.parentElement) root = root.parentElement;
+      if (root !== element) roots.add(root);
+    }
+    const groups = [];
+    for (const root of roots) {
+      const recovered = tracker.classifyRemoval(root) || [];
+      for (const group of recovered) groups.push(group);
+    }
+    return groups;
   }
 
   // 读取表面矩形；宽/高任一 ≤0（含 jsdom 默认 0）视为不可用。
@@ -599,6 +657,8 @@ export function createTransitionRuntime(options = {}) {
   function applyEntry(intent) {
     const element = intent.element;
     if (!isElement(element) || !isElementConnected(element)) return;
+    // 退场兜底：记录表面所在的宿主 document-portal 包装层（含门卫拒绝的宿主自播表面）。
+    rememberPortalSurface(element);
     // 动画作用域：mount 上溯到视觉卡（菜单卡做几何/阴影、直接子级做透明度）；
     // visibility 触发（卡内 role 属性增删）仍只动 role 元素，避免整卡重播。
     const target = intent.trigger === "mount" ? visualSurface(element) || element : element;
@@ -737,7 +797,15 @@ export function createTransitionRuntime(options = {}) {
     if (record.removedNodes) {
       for (const node of Array.from(record.removedNodes)) {
         const groups = tracker.classifyRemoval(node) || [];
+        if (groups.length === 0) {
+          // 宿主 document-portal 包装层：移除时其子树已被先摘空，靠入场登记补出退场组。
+          const recovered = portalRemovalGroups(node);
+          for (const group of recovered) playGhost(group, record.target, record.nextSibling);
+          continue;
+        }
         for (const group of groups) playGhost(group, record.target, record.nextSibling);
+        // 包装层被整体移除且仍带语义面（非 React 的卸载顺序）：清掉入场登记。
+        portalSurfaces.delete(node);
       }
     }
   }
@@ -866,6 +934,7 @@ export function createTransitionRuntime(options = {}) {
     lastApplied = new WeakMap();
     geometryCache = new WeakMap();
     fixedGeometry.clear();
+    portalSurfaces.clear();
     uninstallGeometryListeners();
 
     cancelOwnedAnimations();
