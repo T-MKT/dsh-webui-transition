@@ -242,3 +242,33 @@ const VIEWPORT_COVER_TOLERANCE_PX = 1
 
 - [x] `git add` §3.4.1 验证过的 `src/`、`test/`、`README*.md`、`AGENTS.md`、`client.js`（plan 文档已在 §3.0.2 单独提交）；提交信息 `fix(dialog): dialog 缩放原点按形态取中心或触发源`，body 注明 `plan: v2.1.2/dialog.md §3.1–§3.4`；不 push。
 - **完成判据**：`git log -1 --stat` 的文件清单与 §2.1 一致；提交前最后一次 `pnpm test` 仍全绿。
+
+## 4 缺陷修复：document-portal 包装层卸载导致关闭动画缺失（2026-12-05 实机）
+
+> 本节是计划执行完毕后的缺陷记录，追加在 §3 之后；§1–§3 的已完成条目保持原样。
+
+**现象**：打开动画正常，但关闭动画完全消失（设置面板等经宿主 `useDocumentPortal` 渲染的弹层）。
+
+**根因**：宿主把弹层渲染在 body 下 `div[data-document-portal]`（`display: contents`）里。React 卸载弹层时先移除包装层、再从已脱离文档的包装层里摘掉弹层根节点；`MutationObserver` 只看到「已空的包装层」被移除，`tracker.classifyRemoval` 收集不到语义面，`playGhost` 无从产生 → 关闭瞬时完成。宿主直挂 body 的 `createPortal`（通用 Modal、菜单）不受影响。
+
+**修复**：runtime 在入场时登记「包装层 → 期间入场过的表面元素」；包装层被移除且自身没有语义面时，用记录中的表面反查已脱离但结构完整的根节点（overlay），重建退场组交给既有的幽灵流程。
+
+### 4.1 修复与验证（线性）
+
+#### 4.1.1 defs / runtime 补门户退场
+
+- [ ] `src/defs.js`：新增 `PORTAL_SELECTOR = "[data-document-portal]"`（宿主文档级 portal 包装层标记）。
+- [ ] `src/runtime.js`：入场登记包装层内的表面（含门卫拒绝的宿主自播表面）；`handleRecord` 的 removedNodes 分支在 `classifyRemoval` 为空且节点是包装层时补出退场组；`stop()` 清空登记。
+- **完成判据**：`node --test test/runtime.test.mjs` 中新增用例通过。
+
+#### 4.1.2 测试：模拟宿主卸载顺序
+
+- [ ] `test/runtime.test.mjs`：新增「document-portal 包装层退场」用例——`div[data-document-portal]`（`display: contents`）包 `buildSettingsOverlay()`，入场 settle 后按宿主顺序先 `layer.remove()` 再 `overlay.remove()`，断言幽灵插回 body、面板克隆按入场中心 origin 退场、遮罩克隆同时淡出、settle 后幽灵移除。
+- **完成判据**：`pnpm test` 全绿。
+
+#### 4.1.3 文档、构建与提交
+
+- [ ] `README.md` / `README.en.md`：已知边界补「宿主 document-portal 包装层的卸载顺序与补退场」；架构清单 `runtime.js` 补一句。
+- [ ] `AGENTS.md`：项目地图 `runtime.js` 补「document-portal 包装层卸载时按入场记录补退场」。
+- [ ] `pnpm build` 重建 `client.js`；提交 `fix(ghost): document-portal 包装层卸载时补出退场幽灵`，body 注明 `plan: .agents/plan/v2/v2.1.2/dialog.md §4`；不 push。
+- **完成判据**：`pnpm test` 全绿；`git status` 只含本节涉及的文件。
