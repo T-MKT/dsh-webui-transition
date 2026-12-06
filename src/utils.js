@@ -5,7 +5,7 @@
  * 任意时机装配环境（.plan/v0.2.0/plan-b-rewrite.md §3.2）。
  */
 
-import { HARD_EXCLUSION } from "./defs.js";
+import { HARD_EXCLUSION, MATERIAL_SELECTOR } from "./defs.js";
 
 export function globalScope() {
   return typeof globalThis !== "undefined" ? globalThis : null;
@@ -163,5 +163,17 @@ export function isExcluded(element) {
     return element.closest(HARD_EXCLUSION) !== null;
   } catch (error) {
     return false;
+  }
+}
+
+// 视觉卡：最近的 [data-menu-material] 祖先（含自身）；没有则返回元素自身；非元素 → null。
+// 宿主把 role="menu" / role="listbox" 放在菜单卡内部的选项容器上，动画要落在整张卡上。
+export function visualSurface(element) {
+  if (!isElement(element)) return null;
+  if (typeof element.closest !== "function") return element;
+  try {
+    return element.closest(MATERIAL_SELECTOR) || element;
+  } catch (error) {
+    return element;
   }
 }

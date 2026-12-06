@@ -38,7 +38,8 @@ function isMaskElement(element) {
 }
 
 // dialog 的 mask 是它的同级兄弟（overlay > mask + panel，A2 证据）。
-function findMask(dialog) {
+// 导出供 runtime 判定模态卡片：有同级遮罩的 dialog 由形态决定取中心原点。
+export function findMask(dialog) {
   if (!isElement(dialog)) return null;
   const parent = dialog.parentElement;
   if (!parent) return null;

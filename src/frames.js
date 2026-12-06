@@ -19,13 +19,8 @@
  * （菜单与列表）把 `timing.blurPx` 挂到直接元素子级的淡入淡出帧上，共同驱动 opacity 与 filter。
  */
 
-import { SURFACE_DEFS } from "./defs.js";
+import { surfaceDefFor } from "./defs.js";
 import { defaultComputedStyle, isElement, readBackdropFilter } from "./utils.js";
-
-// 未知 kind 回退到 menu 描述符（§3.6）。
-function surfaceDefFor(kind) {
-  return SURFACE_DEFS[kind] || SURFACE_DEFS.menu;
-}
 
 // timing 快照里的几何参数缺失/非有限数时，回退到该 kind 的 SURFACE_DEFS 值；
 // 不再硬编码 0 / 1（§3.6）。

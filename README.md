@@ -11,14 +11,14 @@
 </div>
 
 <div align="center">
-为 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> Web GUI 各级下拉菜单与设置面板补上两处开合过渡动画。
+为 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> Web GUI 各级下拉菜单、列表与 `role="dialog"` 表面补上开合过渡动画。
 </div>
 
 ---
 
 v0.3.0 起动画改为**原点感知**（origin-aware）：能推断触发元素时，以**触发元素离弹层最近的边/点**为 `transform-origin` 缩放；退场复用入场缓存的 origin。猜不到触发源时按设置回退：**仅淡入**（默认）或**点击原点**。
 
-v1.0.0 起设置面板改为**正中心缩放**：面板以自身正中心为 `transform-origin` 缩放 + 淡入，不依赖触发源（由插件自身在面板上打 `data-dsh-transition-origin="center"` 标记，动画逻辑只识别标记）。
+v1.0.0 起设置面板改为**正中心缩放**：面板以自身正中心为 `transform-origin` 缩放 + 淡入，不依赖触发源。
 
 v1.1.0 起动画**时长、初始缩放、透明度起点**均可调配（全局默认 + 按表面组覆盖，修改即时生效）。
 
@@ -28,19 +28,22 @@ v2.1.0 起动画**缓动曲线**可调配（全局默认 + 按表面组覆盖，
 
 v2.1.0 起**菜单与列表**的开合可叠加**模糊**：设置 0–40 像素的模糊半径后，入场从该半径过渡到清晰、退场从清晰过渡到该半径；未设置或为 `0` 时不产生任何模糊帧，视觉与之前完全一致。模糊只作用于菜单与列表，对话框与遮罩没有该字段、也没有全局模糊层。
 
+v2.1.2 起 `role="dialog"` 表面按**形态**决定原点：有同级宿主遮罩的模态卡片（设置面板、插件管理里的安装/更新向导、目录选择器、风险确认）与铺满视口的全屏覆盖层（图片灯箱、PlatformOverlay）以自身正中心缩放；锚定弹层（统计气泡、token 用量、上下文计量、日程 picker、子智能体切换器、缺字体提示、文件搜索设置、批准警告）仍从触发源原点缩放。
+
 ## 效果范围
 
-只接管宿主本来没有动效的两处表面，入场与退场都做：
+只接管宿主本来没有动效的菜单、列表与 `role="dialog"` 表面，入场与退场都做：
 
 | 表面 | 语义选择器 | 入场 | 退场 |
 | --- | --- | --- | --- |
-| 各级下拉菜单（含设置内的模型菜单等） | `role="menu"` | 以触发源最近边/点为原点缩放（`.98`）+ 淡入，默认约 150ms，可配 | 复用入场 origin，镜像退场 |
-| 设置面板 | `role="dialog"` + `data-dsh-transition-origin="center"`（由本插件打标） | 以面板正中心为原点缩放（`.98`）+ 淡入（默认约 220ms，可配），不依赖触发源、始终生效 | 镜像退场 |
-| 其它 `role="dialog"` 弹出面板（如上下文用量面板） | `role="dialog"`（可带遮罩 mask） | mask 淡入（默认约 180ms，可配）；面板以触发源为原点缩放（`.98`）+ 淡入（默认约 220ms，可配） | 镜像退场 |
+| 各级下拉菜单（含设置内的模型菜单等） | `role="menu"`、`role="listbox"` | 以触发源最近边/点为原点缩放（`.98`）+ 淡入，默认约 150ms，可配；动画范围是**整张视觉卡**（向上找 `[data-menu-material]`，即宿主 `MenuSurface`），role 落在卡内层时也整卡过渡 | 复用入场 origin，镜像退场 |
+| 模态卡片 | `role="dialog"` + 同级宿主遮罩（`aria-hidden="true"`、class 含 `mask`、无 role 的兄弟元素） | 以自身正中心为原点缩放（`.98`）+ 淡入（默认约 220ms，可配），不依赖触发源；覆盖设置面板、插件管理里的安装/更新向导、目录选择器、风险确认；同级遮罩作为独立表面淡入 | 镜像退场 |
+| 全屏覆盖层（图片灯箱、PlatformOverlay） | `role="dialog"`，矩形铺满 client 视口（两轴 ±1px） | 以自身正中心为原点缩放（`.98`）+ 淡入（默认约 220ms，可配），不依赖触发源 | 镜像退场 |
+| 锚定弹层（统计气泡、token 用量、上下文计量、日程 picker、子智能体切换器、缺字体提示、文件搜索设置、批准警告） | `role="dialog"`，既无同级遮罩也不铺满视口 | 以触发源为原点缩放（`.98`）+ 淡入（默认约 220ms，可配） | 复用入场 origin，镜像退场 |
 
 - **原点感知**：触发源按优先级推断——DOM 邻接（子菜单 / 非 portal wrapper）→ `aria-controls` → `[aria-expanded="true"][aria-haspopup]`（24px 邻接闸门 + 1400px 距离上限）→ 最近指针目标（2.5s 内）→ 键盘焦点。推断不到时按设置回退。
-- **表面级原点标记**：表面所属插件可在表面元素上打 `data-dsh-transition-origin="center"`，动画逻辑对该表面**无条件**以自身正中心为 `transform-origin`，跳过触发源推断与回退。当前由本插件给设置面板打该标记（标记由插件自己打；动画逻辑不识别 `data-shortcut-modal`、`aria-modal` 等宿主属性）。
-- **回退模式**：`仅淡入`（默认，不做任何几何动画）或 `点击原点`（以最近一次指针位置为缩放原点）；两者都取不到时仍退化为仅淡入。
+- **表面级原点标记（opt-in）**：表面所属插件可在表面元素上打 `data-dsh-transition-origin="center"`，动画逻辑对该表面**无条件**以自身正中心为 `transform-origin`，跳过触发源推断与回退。本插件当前**不再自动打标**（设置面板改由上面的 dialog 形态规则覆盖），该契约留给其它插件或以后使用。
+- **回退模式**：`仅淡入`（默认，不做任何几何动画）或 `点击原点`（以最近一次指针位置为缩放原点）；两者都取不到时仍退化为仅淡入。回退只影响菜单、列表与锚定弹层；模态卡片与全屏覆盖层的中心路径不消费该设置。
 - 时长优先读宿主 token（`--ds-transition-duration`、`--ds-transition-duration-fast`）并做区间 clamp；缓动缺省读 `--ds-ease-in-out`。这些默认值都可在设置页覆盖（见下节）。
 - 关闭时宿主会把节点瞬时卸载，因此退场使用「幽灵副本」：克隆一份 `inert` 的副本插回原位，播完即删，不拦截交互、也不进入无障碍树。
 - 每个元素同帧只播一次入场，避免重复触发。
@@ -132,36 +135,38 @@ dsh plugin --profile web add @tak1208/dsh-webui-transition
 
 ## 已知边界
 
-- 只做两类语义表面：各级下拉菜单与 `role="dialog"` 面板（设置面板等）。不做设置面板内 tab 切换、开关与指示条，不做菜单翻页。
+- 只做两类语义表面：各级下拉菜单 / 列表与 `role="dialog"` 面板（按其形态再分模态卡片、全屏覆盖层与锚定弹层）。不做设置面板内 tab 切换、开关与指示条，不做菜单翻页。
 - 不做平台原生方案（CSS Anchor Positioning / View Transitions / clip-path 全 rect morph）、不做 FLIP、不处理 iframe / Shadow DOM 内的表面。
 - 除插件详情页配置表单（`plugins.bundle.config`）外，不注册其它 slot；动画部分纯观察 + WAAPI。
-- 覆盖范围依赖宿主语义 DOM（`role="menu"`、`role="dialog"` + `[data-shortcut-modal="settings"]`）；宿主改动语义结构会影响覆盖面。
+- 覆盖范围依赖宿主语义 DOM（`role="menu"`、`role="listbox"`、`role="dialog"`，以及 dialog 是否带同级遮罩、是否铺满视口）；宿主改动语义结构会影响覆盖面。
 - 触发源推断是启发式的：保留 2.5s 新鲜度、24px 邻接闸门与 1400px 距离上限；无法确认时宁可走回退，不猜。
 - 玻璃表面的 `backdrop-filter`（如菜单的 `.material` 层）在过渡期间保持模糊：菜单的淡入淡出下沉到直接子级、退场幽灵不再剥离 `backdrop-filter`，因此入场/退场动画全程都在采样页面背景。
 - 玻璃层在 `::before` / `::after` 伪元素上的表面：插件改为动画伪元素自身的 opacity、表面只做缩放与阴影，因此动画期间模糊保持；浏览器不支持 WAAPI `pseudoElement` 选项时（Chrome/Edge 之外的旧实现），该玻璃层不参与淡入淡出，但模糊仍全程有效。玻璃层在元素自身上的面板（如上下文用量面板）维持原有的整体淡入。
 - 菜单容器的 `box-shadow`（宿主 elevation 阴影）随动画同步淡入/淡出，不会先出现「只有阴影的轮廓」，也不会在内容淡完后残留阴影。
 - 菜单的直接子元素若自带宿主 CSS animation，插件会短暂覆盖其 `opacity`（动画结束即释放填充态）；只影响宿主在子元素上已有 `opacity` 动画的极端情况。
 - 开合模糊落在菜单与列表的**直接元素子级**（承担淡入淡出的那层：玻璃层本身或玻璃层的兄弟），不落在表面元素上；`filter` 会让表面成为 backdrop root，导致子级玻璃的 `backdrop-filter` 在动画期间失效。`filter` 不裁剪，模糊像素会略微溢出菜单圆角，入场时子级透明度从低值开始，溢出随透明度一起减弱。
+- 菜单动画的作用域是整张视觉卡：role 落在卡内层（带搜索框的菜单、工作区选择、chat-import 弹窗里的工作区选择）时，插件从 role 元素向上找最近的 `[data-menu-material]`（宿主 `MenuSurface`），按整卡缩放、卡的直接子级淡入；没有该标记的第三方菜单卡回退为对 role 元素本身动画。卡内 role 属性切换（空结果 ↔ 有结果）只在内容层淡入，不重播整卡。
 - 宿主某个直接子级自带 `filter` 时，模糊动画期间该属性会被临时覆盖，动画结束随取消动画释放。
+- 自身即遮罩的全屏 dialog（图片灯箱、PlatformOverlay、窄屏设置面板）在缩放动画期间四周约 1% 露边，属有意接受，不加保护。
+- 宿主 `useDocumentPortal` 把弹层渲染在 body 下 `div[data-document-portal]`（`display: contents`）里；React 卸载时先移除包装层、再从已脱离的包装层里摘掉弹层根节点，观察者只看到「已空的包装层」。插件在入场时登记包装层内的表面，据此补出退场幽灵；否则设置面板等经该 portal 渲染的弹层会在关闭时瞬时消失。
 
 ## 实现架构与开发
 
 仓库是单包，一个 dsh bundle + 一个 client 插件。源码是 `src/` 下的 ESM 模块，一个文件一个职责：
 
-- `defs.js`（常量与 `SURFACE_DEFS` 表面描述符）
+- `defs.js`（常量与 `SURFACE_DEFS` 表面描述符；含表面原点策略 `origin`：trigger / center，以及 `surfaceDefFor`）
 - `utils.js`（通用小工具）
 - `policy.js`（createPolicy：token / reduced-motion / 读取设置计算最终时长、几何参数与缓动）
-- `tracker.js`（表面状态机与 DOM 分类）
+- `tracker.js`（表面状态机与 DOM 分类；导出 `findMask`，供 runtime 判模态卡片时复用）
 - `gate.js`（WAAPI / CSS animation / CSS transition 冲突门卫）
 - `settings.js`（localStorage 设置契约：回退方式 + 可调参数（时长 / 初始缩放 / 透明度起点 / 缓动曲线，菜单与列表另有模糊半径）+ 分表面组，逐字段清洗与 clamp）
 - `settings-page.js`（React 配置页：`SegmentedControl` 回退方式 + `SegmentedTabs` 全局 / 分表面目标 + `SettingsValueField` 数字字段（按目标分派，菜单与列表多一个模糊半径）与缓动字段 + 缓动预设按钮）
 - `settings-locale.js`（配置页 zh/en 文案）
-- `panel-marker.js`（观察 `document.body` 给设置面板打中心原点标记）
 - `origin.js`（交互捕获、触发源解析与 origin 几何）
-- `marker.js`（表面级中心原点标记契约与中心几何）
+- `marker.js`（表面级中心原点标记契约：opt-in，本插件不再自动打标；命中标记即无条件取中心，另含中心几何）
 - `frames.js`（纯关键帧函数，含原点感知几何、伪元素玻璃拆分、模糊帧与 timing 覆盖）
-- `runtime.js`（观察、批量、入场与退场幽灵）
-- `browser.js`（唯一入口：运行时 + 配置页注册 + 打标）。入口经 esbuild 打成 cjs，再包进 `__ModuleLoader__.load({ id, factory })`，产出根目录的 classic script `client.js`。
+- `runtime.js`（观察、批量、入场与退场幽灵；dialog 按形态取中心 / 触发源原点；document-portal 包装层卸载时按入场记录补退场）
+- `browser.js`（唯一入口：运行时 + 配置页注册）。入口经 esbuild 打成 cjs，再包进 `__ModuleLoader__.load({ id, factory })`，产出根目录的 classic script `client.js`。
 
 `client.js` 是构建产物，由 `pnpm build` 生成，**不要手改**；改实现请改 `src/` 后重新构建。
 
@@ -171,7 +176,7 @@ pnpm build   # 唯一产物 client.js
 pnpm test    # pretest 先构建，再跑 node --test
 ```
 
-测试用 Node 内置 `node --test` + `jsdom`：`test/helpers/env.mjs` 负责 jsdom 装配、fake `__ModuleLoader__`、fake `animate`、fake storage 等，每个 `src/` 模块对应一个测试文件；`bundle.test.mjs` 对构建产物做 classic 契约冒烟与 `apply` 装配断言，`panel-marker.test.mjs` 覆盖设置面板打标，`settings-page.test.mjs` 覆盖配置页渲染、字段提交与跨标签同步。
+测试用 Node 内置 `node --test` + `jsdom`：`test/helpers/env.mjs` 负责 jsdom 装配、fake `__ModuleLoader__`、fake `animate`、fake storage 等，每个 `src/` 模块对应一个测试文件；`runtime.test.mjs` 覆盖 dialog 按形态取原点与标记 opt-in，`bundle.test.mjs` 对构建产物做 classic 契约冒烟与 `apply` 装配断言（三个 effect），`settings-page.test.mjs` 覆盖配置页渲染、字段提交与跨标签同步。
 
 ## 发布
 

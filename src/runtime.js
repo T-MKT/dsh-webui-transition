@@ -4,23 +4,37 @@
  * 职责：把 tracker 产出的语义意图落成 WAAPI 动画，把 tracker 产出的退场组落成
  * inert 幽灵副本；本身不做 DOM 分类、不做门卫判定、不构造关键帧。
  *
+ * 动画作用域（v2.1.2）：tracker 的语义面始终是 role 元素；但宿主把 role 放在菜单卡
+ * 内部的选项容器上，入场与退场都要上溯到最近的视觉卡 `[data-menu-material]`
+ * （`visualSurface`）再动动画，卡做几何/阴影、卡的直接子级做透明度（+模糊），
+ * 于是整卡一起过渡、玻璃层 `backdrop-filter` 不被破坏。只对 mount 触发解析视觉卡：
+ * 卡内 role 属性反复增删（空结果 ↔ 有结果）必须继续只动 role 元素，否则每次重播整卡。
+ *
+ * dialog 原点（v2.1.2）：dialog 按**形态**决定原点，而不是一律按触发源。同级有宿主遮罩
+ * （`findMask`）的模态卡片与铺满视口的全屏覆盖层（图片灯箱 / PlatformOverlay）取自身
+ * 正中心；锚定弹层（统计气泡、日程 picker 等）既无同级遮罩也不铺满视口，仍走触发源 /
+ * 指针回退。用同级遮罩与铺满视口判形态而不是猜触发源，是因为居中的 Modal 卡片与
+ * 全屏层没有可信的锚点：宿主把触发按钮放在工具栏或列表行里，按它定位会让卡片从角落
+ * 展开。表面级标记（marker.js）仍然最高优先：命中标记无条件取中心，与形态无关。
+ *
  * 对应计划：.plan/v0.2.0/plan-b-rewrite.md §3.7（模块设计）、§4（冻结签名）、§5.5（测试要点）。
  * 旧名 `createMotionRuntime` 不保留（AGENTS.md：不保留向后兼容性）。
  */
 
-import { OBSERVED_ATTRIBUTES } from "./defs.js";
+import { OBSERVED_ATTRIBUTES, PORTAL_SELECTOR, surfaceDefFor } from "./defs.js";
 import { animationSpecsFor } from "./frames.js";
 import { createGate } from "./gate.js";
 import { centerGeometryFor, isCenterOriginSurface } from "./marker.js";
 import { geometryForSource } from "./origin.js";
 import { createPolicy } from "./policy.js";
-import { createSurfaceTracker } from "./tracker.js";
+import { createSurfaceTracker, findMask } from "./tracker.js";
 import {
   defaultComputedStyle,
   globalScope,
   isElement,
   isElementConnected,
   supportsIndependentTransforms,
+  visualSurface,
 } from "./utils.js";
 
 // ===========================================================================
@@ -176,6 +190,70 @@ function prepareGhost(element) {
 }
 
 // ===========================================================================
+// dialog 形态判定（v2.1.2）：同级遮罩的模态卡片 / 铺满视口的全屏覆盖层取中心原点
+// ===========================================================================
+
+// 铺满判定的容差：fixed `inset: 0` 元素与视口的偏差（小数缩放、滚动条取整）在此之内。
+const VIEWPORT_COVER_TOLERANCE_PX = 1;
+
+// 视口尺寸：优先 layout viewport（不含滚动条），非正数回退 visual window
+// （jsdom 的 documentElement.clientWidth/clientHeight 恒为 0），两者都不可用返回 null。
+function viewportSize(documentNode) {
+  if (!documentNode) return null;
+  const documentElement = documentNode.documentElement;
+  const layoutWidth = documentElement ? Number(documentElement.clientWidth) : 0;
+  const layoutHeight = documentElement ? Number(documentElement.clientHeight) : 0;
+  if (layoutWidth > 0 && layoutHeight > 0) {
+    return { width: layoutWidth, height: layoutHeight };
+  }
+  const view = documentNode.defaultView;
+  const visualWidth = view ? Number(view.innerWidth) : 0;
+  const visualHeight = view ? Number(view.innerHeight) : 0;
+  if (visualWidth > 0 && visualHeight > 0) {
+    return { width: visualWidth, height: visualHeight };
+  }
+  return null;
+}
+
+// 模态卡片（同级有宿主遮罩）或全屏覆盖层（矩形两轴都对齐视口）。
+// 灯箱与平台页背景在自身、mask 是后代，靠不了同级遮罩，因此几何也要判。
+function isModalOrFullscreen(element, rect) {
+  if (!isElement(element)) return false;
+  if (findMask(element)) return true;
+  if (!rect) return false;
+  const viewport = viewportSize(element.ownerDocument);
+  if (!viewport) return false;
+  const tolerance = VIEWPORT_COVER_TOLERANCE_PX;
+  return (
+    Math.abs(Number(rect.left)) <= tolerance &&
+    Math.abs(Number(rect.top)) <= tolerance &&
+    Math.abs(Number(rect.width) - viewport.width) <= tolerance &&
+    Math.abs(Number(rect.height) - viewport.height) <= tolerance
+  );
+}
+
+// 宿主文档级 portal 包装层里的弹层：React 卸载时先移除包装层、再从已脱离的包装层里
+// 摘掉弹层根节点，MutationObserver 只看到「已空的包装层」。runtime 靠入场登记的表面
+// 反查已脱离但结构完整的根节点（overlay），补出退场组。
+function matchesSelector(element, selector) {
+  if (!isElement(element) || typeof element.matches !== "function") return false;
+  try {
+    return element.matches(selector);
+  } catch (error) {
+    return false;
+  }
+}
+
+function closestSelector(element, selector) {
+  if (!isElement(element) || typeof element.closest !== "function") return null;
+  try {
+    return element.closest(selector);
+  } catch (error) {
+    return null;
+  }
+}
+
+// ===========================================================================
 // 运行时
 // ===========================================================================
 
@@ -199,6 +277,9 @@ export function createTransitionRuntime(options = {}) {
   let geometryCache = new WeakMap();
   // 固定定位表面的最后几何快照：幽灵克隆后锚点与宿主布局都可能失效，退场时按它钉住。
   const fixedGeometry = new Map();
+  // 宿主 document-portal 包装层 → 期间入场过的表面元素。包装层被移除时其子节点已
+  // 被宿主先摘空，退场只能靠这份记录反查根节点。
+  const portalSurfaces = new Map();
   let geometryView = null;
 
   // 规格只依赖「表面 + kind + 方向 + 几何 + timing」，入场与退场幽灵共用同一套拆分规则。
@@ -238,6 +319,40 @@ export function createTransitionRuntime(options = {}) {
     } catch (error) {
       return null;
     }
+  }
+
+  // 表面入场时登记它所在的宿主 document-portal 包装层（没有则忽略）。
+  function rememberPortalSurface(element) {
+    const wrapper = closestSelector(element, PORTAL_SELECTOR);
+    if (!wrapper) return;
+    let surfaces = portalSurfaces.get(wrapper);
+    if (!surfaces) {
+      surfaces = new Set();
+      portalSurfaces.set(wrapper, surfaces);
+    }
+    surfaces.add(element);
+  }
+
+  // 包装层被移除且自身已没有语义面时，从入场记录重建退场组：
+  // 表面元素虽已脱离文档，其所在的根节点（overlay）结构完整，可直接克隆。
+  function portalRemovalGroups(node) {
+    if (!matchesSelector(node, PORTAL_SELECTOR)) return [];
+    const surfaces = portalSurfaces.get(node);
+    portalSurfaces.delete(node);
+    if (!surfaces) return [];
+    const roots = new Set();
+    for (const element of surfaces) {
+      if (!isElement(element) || isElementConnected(element)) continue;
+      let root = element;
+      while (root.parentElement) root = root.parentElement;
+      if (root !== element) roots.add(root);
+    }
+    const groups = [];
+    for (const root of roots) {
+      const recovered = tracker.classifyRemoval(root) || [];
+      for (const group of recovered) groups.push(group);
+    }
+    return groups;
   }
 
   // 读取表面矩形；宽/高任一 ≤0（含 jsdom 默认 0）视为不可用。
@@ -372,11 +487,15 @@ export function createTransitionRuntime(options = {}) {
   }
 
   // 入场几何：解析触发源 → 几何；猜不到且回退模式为 pointer 时用最近指针点；仍为空 → null。
-  // 带中心原点标记的表面（如设置面板）无条件取表面正中心，跳过触发源解析与回退。
-  function entryGeometryFor(element) {
+  // 带中心原点标记的表面无条件取表面正中心；origin 策略为 center 的 dialog 若是模态卡片或
+  // 全屏覆盖层，同样取中心——两者都跳过触发源解析与回退。
+  function entryGeometryFor(element, kind) {
     const rect = readSurfaceRect(element);
     if (!rect) return null;
     if (isCenterOriginSurface(element)) return centerGeometryFor(rect);
+    if (surfaceDefFor(kind).origin === "center" && isModalOrFullscreen(element, rect)) {
+      return centerGeometryFor(rect);
+    }
     const source = resolveSource(element);
     let geometry = source ? geometryForSource(source, rect) : null;
     if (!geometry && fallbackModeValue() === "pointer") {
@@ -389,13 +508,17 @@ export function createTransitionRuntime(options = {}) {
   // 退场几何：优先入场缓存；否则用当前 activeElement（表面外且连接）作 element source，
   // 再按回退模式用最近指针点；都没有 → null。rectElement 是读取矩形的元素
   // （幽灵场景传克隆体，原表面此时已脱离文档、矩形为 0）。
-  function exitGeometryFor(original, rectElement) {
+  function exitGeometryFor(original, rectElement, kind) {
     const cached = geometryCache.get(original);
     if (cached) return cached;
     const rect = readSurfaceRect(rectElement);
     if (!rect) return null;
     // 标记表面在缓存未命中时同样取中心几何（克隆体保留标记属性，故两处都判）。
     if (isCenterOriginSurface(original) || isCenterOriginSurface(rectElement)) {
+      return centerGeometryFor(rect);
+    }
+    // dialog 的形态判定在克隆体上重算：幽灵克隆保留 mask 同级结构，判定与入场一致。
+    if (surfaceDefFor(kind).origin === "center" && isModalOrFullscreen(rectElement, rect)) {
       return centerGeometryFor(rect);
     }
     const documentNode = root && root.nodeType === 9 ? root : root && root.ownerDocument;
@@ -534,20 +657,25 @@ export function createTransitionRuntime(options = {}) {
   function applyEntry(intent) {
     const element = intent.element;
     if (!isElement(element) || !isElementConnected(element)) return;
-    rememberFixedGeometry(element);
+    // 退场兜底：记录表面所在的宿主 document-portal 包装层（含门卫拒绝的宿主自播表面）。
+    rememberPortalSurface(element);
+    // 动画作用域：mount 上溯到视觉卡（菜单卡做几何/阴影、直接子级做透明度）；
+    // visibility 触发（卡内 role 属性增删）仍只动 role 元素，避免整卡重播。
+    const target = intent.trigger === "mount" ? visualSurface(element) || element : element;
+    rememberFixedGeometry(target);
     // 只有入场方向才播动画（退场由 classifyRemoval 的幽灵承担）。
     if (intent.trigger === "visibility" && intent.state !== "visible") return;
     if (isReducedMotion()) return;
     // 门卫拒绝时不写 lastApplied，允许后续重试（§3.7 去重修正）。
-    if (!canAnimate(element, intent.kind)) return;
+    if (!canAnimate(target, intent.kind)) return;
     const timing = timingFor(intent.kind);
     if (!timing || !(timing.durationMs > 0)) return;
 
-    // 原点感知：解析触发源 → 几何；非空则缓存供退场幽灵复用。
-    const geometry = entryGeometryFor(element);
+    // 原点感知：解析触发源 / dialog 形态 → 几何；非空则缓存供退场幽灵复用（缓存仍以 role 元素为键）。
+    const geometry = entryGeometryFor(target, intent.kind);
     if (geometry) geometryCache.set(element, geometry);
 
-    const specs = specsFor(element, intent.kind, "in", geometry, timing);
+    const specs = specsFor(target, intent.kind, "in", geometry, timing);
     let created = 0;
     for (const spec of specs) {
       const animation = animator(spec.element, spec.keyframes, timing, spec.pseudoElement);
@@ -610,12 +738,14 @@ export function createTransitionRuntime(options = {}) {
       if (!surface || !isElement(surface.element)) continue;
       const target = resolveClone(rootElement, ghost, surface.element);
       if (!isElement(target)) continue;
+      // 动画作用域：幽灵子树里同样上溯到视觉卡克隆，卡做几何、直接子级淡出。
+      const animated = visualSurface(target) || target;
       const timing = timingFor(surface.kind);
       if (!timing || !(timing.durationMs > 0)) continue;
       // 退场几何：优先入场缓存；否则用 activeElement / 指针回退。矩形从克隆体读取
       // （原表面此时已脱离文档，getBoundingClientRect 为 0）。
-      const geometry = exitGeometryFor(surface.element, target);
-      const specs = specsFor(target, surface.kind, "out", geometry, timing);
+      const geometry = exitGeometryFor(surface.element, animated, surface.kind);
+      const specs = specsFor(animated, surface.kind, "out", geometry, timing);
       for (const spec of specs) {
         const animation = animator(spec.element, spec.keyframes, timing, spec.pseudoElement);
         if (!animation) continue;
@@ -667,7 +797,15 @@ export function createTransitionRuntime(options = {}) {
     if (record.removedNodes) {
       for (const node of Array.from(record.removedNodes)) {
         const groups = tracker.classifyRemoval(node) || [];
+        if (groups.length === 0) {
+          // 宿主 document-portal 包装层：移除时其子树已被先摘空，靠入场登记补出退场组。
+          const recovered = portalRemovalGroups(node);
+          for (const group of recovered) playGhost(group, record.target, record.nextSibling);
+          continue;
+        }
         for (const group of groups) playGhost(group, record.target, record.nextSibling);
+        // 包装层被整体移除且仍带语义面（非 React 的卸载顺序）：清掉入场登记。
+        portalSurfaces.delete(node);
       }
     }
   }
@@ -796,6 +934,7 @@ export function createTransitionRuntime(options = {}) {
     lastApplied = new WeakMap();
     geometryCache = new WeakMap();
     fixedGeometry.clear();
+    portalSurfaces.clear();
     uninstallGeometryListeners();
 
     cancelOwnedAnimations();

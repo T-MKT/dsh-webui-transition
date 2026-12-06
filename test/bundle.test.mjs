@@ -4,8 +4,8 @@
  * 断言 `client.js` 仍是 dsh 0.2.2-alpha.2 要求的 classic 契约：调用
  * window.__ModuleLoader__.load 注册、factory 返回冻结签名、顶层无 import/export；
  * 并覆盖 v1.2.0 的单产物装配：exports 清单、inject、baseline 模块以 require 形式
- * 取依赖（不内联 React）、apply 内的四个 effect（运行时 / 字典 / 插件详情页配置 /
- * 设置面板打标）、locale 字典（已去 nav）、plugins.bundle.config 的 key 与 locale，
+ * 取依赖（不内联 React）、apply 内的三个 effect（运行时 / 字典 / 插件详情页配置）、
+ * locale 字典（已去 nav）、plugins.bundle.config 的 key 与 locale，
  * 以及全部清理函数可执行且完成退订。
  *
  * 依据：.plan/v0.2.0/plan-b-rewrite.md §5.6；
@@ -232,14 +232,13 @@ describe("client.js 产物契约", () => {
 });
 
 describe("apply 装配", () => {
-  bundleTest("四个 effect 均带可执行的清理函数", () => {
+  bundleTest("三个 effect 均带可执行的清理函数", () => {
     const state = applyToFake();
     try {
       assert.deepEqual(state.effects.map((entry) => entry.name).sort(), [
         "dsh-webui-transition: runtime",
         "dsh-webui-transition: settings dictionaries",
         "dsh-webui-transition: settings page",
-        "dsh-webui-transition: settings panel origin marker",
       ]);
       for (const entry of state.effects) {
         assert.equal(typeof entry.cleanup, "function", `${entry.name} 的清理函数必须可执行`);
