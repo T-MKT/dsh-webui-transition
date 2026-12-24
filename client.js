@@ -2200,7 +2200,7 @@ var en = {
 
 // src/settings-page.js
 var import_react = __toESM(require("react"), 1);
-var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_client = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var { useEffect, useState } = import_react.default;
 var TARGETS = ["global", "menu", "dialog", "mask"];
 var PARAMS = ["durationMs", "scaleFrom", "opacityFrom"];
@@ -2461,7 +2461,7 @@ function createSettingsPage({ readSettings: readSettings2, writeSettings: writeS
           },
           onBlur: () => commit(target, param)
         },
-        import_react.default.createElement(import_dsh_client_ui_primitives.SettingsValueField, {
+        import_react.default.createElement(import_client.SettingsValueField, {
           id: "dsh-webui-transition-" + target + "-" + param,
           label: t(PARAM_LABEL_KEYS[param]),
           hint: t(hintKeyFor(target, param)),
@@ -2483,7 +2483,7 @@ function createSettingsPage({ readSettings: readSettings2, writeSettings: writeS
       { style: presetsRowStyle },
       EASING_PRESETS.map(
         (preset) => import_react.default.createElement(
-          import_dsh_client_ui_primitives.Button,
+          import_client.Button,
           {
             key: preset.key,
             id: "dsh-webui-transition-" + target + "-easing-preset-" + preset.key,
@@ -2505,7 +2505,7 @@ function createSettingsPage({ readSettings: readSettings2, writeSettings: writeS
         import_react.default.createElement("span", { style: titleStyle }, t("title")),
         import_react.default.createElement("span", { style: descriptionStyle }, t("description"))
       ),
-      import_react.default.createElement(import_dsh_client_ui_primitives.SegmentedControl, {
+      import_react.default.createElement(import_client.SegmentedControl, {
         id: "dsh-webui-transition-fallback",
         label: t("fallbackTitle"),
         value: settings.fallback,
@@ -2522,7 +2522,7 @@ function createSettingsPage({ readSettings: readSettings2, writeSettings: writeS
         import_react.default.createElement("span", { style: titleStyle }, t("paramsTitle")),
         import_react.default.createElement("span", { style: hintStyle }, t("paramsHint"))
       ),
-      import_react.default.createElement(import_dsh_client_ui_primitives.SegmentedTabs, {
+      import_react.default.createElement(import_client.SegmentedTabs, {
         items,
         value: target,
         onChange: (value) => {

@@ -20,7 +20,7 @@
  *
  * 页面的全部副作用都收敛在动作里并 try/catch —— 组件 render 抛错会被 renderer
  * 静默退役该设置条目。布局只用 `--dsw-*` token 的内联样式，不手写分段控件：
- * 分段控件来自 shell 的 baseline 共享模块 `@deepseek-ai/dsh-client-ui-primitives`。
+ * 分段控件来自 shell 的 baseline 共享模块 `@deepseek-ai/dsh-client-ui-primitives/client`。
  *
  * 用 React.createElement 而非 JSX，使本文件可被 Node 直接 import 做渲染测试。
  * 依据：.agents/plan/v0.3.0/origin-aware-and-settings.md §2.4 / §2.7 / §3.6.1；
@@ -36,7 +36,7 @@ import {
   SegmentedControl,
   SegmentedTabs,
   SettingsValueField,
-} from "@deepseek-ai/dsh-client-ui-primitives";
+} from "@deepseek-ai/dsh-client-ui-primitives/client";
 
 import { SETTINGS_KEY, SETTINGS_RANGES, normalizeSettings } from "./settings.js";
 import { parseEasing } from "./utils.js";
