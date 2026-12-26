@@ -92,7 +92,7 @@ const requiredSpecifiers = [];
 function baselineRequire(specifier) {
   requiredSpecifiers.push(specifier);
   if (specifier === "react") return REACT_STUB;
-  if (specifier === "@deepseek-ai/dsh-client-ui-primitives") return PRIMITIVES_STUB;
+  if (specifier === "@deepseek-ai/dsh-client-ui-primitives/client") return PRIMITIVES_STUB;
   throw new Error("unexpected require：" + specifier);
 }
 
@@ -209,7 +209,7 @@ describe("client.js 产物契约", () => {
   bundleTest("baseline 模块以 require 形式请求，不内联 React / primitives", async () => {
     assert.deepEqual(
       [...requiredSpecifiers].sort(),
-      ["@deepseek-ai/dsh-client-ui-primitives", "react"],
+      ["@deepseek-ai/dsh-client-ui-primitives/client", "react"],
       "factory 只应从 shell 的 baseline 模块取依赖",
     );
 
@@ -217,7 +217,7 @@ describe("client.js 产物契约", () => {
     assert.match(source, /require\("react"\)/, "React 必须走 baseline require");
     assert.match(
       source,
-      /require\("@deepseek-ai\/dsh-client-ui-primitives"\)/,
+      /require\("@deepseek-ai\/dsh-client-ui-primitives\/client"\)/,
       "primitives 必须走 baseline require",
     );
     // 内联 React 会带出 createElement / useState 等实现；产物只应保留调用点。

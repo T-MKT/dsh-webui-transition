@@ -2,7 +2,7 @@
  * test/settings-page.test.mjs — 设置页渲染 / 目标切换 / 字段提交 / 跨标签同步（真实 React）。
  *
  * Node 直接 import 源码时解析不到 shell 的 baseline 共享模块
- * `@deepseek-ai/dsh-client-ui-primitives`，用 Node 24 的 module.registerHooks
+ * `@deepseek-ai/dsh-client-ui-primitives/client`，用 Node 24 的 module.registerHooks
  * 把该 specifier 重定向到内联的 data: 模块桩（SegmentedControl / SegmentedTabs /
  * Button / SettingsValueField，按真实组件的 DOM 契约实现），不新增 helper 文件。
  *
@@ -25,7 +25,7 @@ import { createRoot } from "react-dom/client";
 
 import { normalizeSettings } from "../src/settings.js";
 
-const PRIMITIVES = "@deepseek-ai/dsh-client-ui-primitives";
+const PRIMITIVES = "@deepseek-ai/dsh-client-ui-primitives/client";
 const SETTINGS_KEY = "dsh.webui-transition.settings.v1";
 
 // 桩用 globalThis 上的 React（由本测试注入），避免 data: 模块解析 bare specifier。

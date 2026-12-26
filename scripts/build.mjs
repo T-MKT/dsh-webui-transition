@@ -21,7 +21,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PLUGIN_ID = "@tak1208/dsh-webui-transition";
 
 // shell 的 baseline 共享模块：运行时由 __ModuleLoader__ 解析，绝不打包进产物。
-const EXTERNAL = ["react", "@deepseek-ai/dsh-client-ui-primitives"];
+const EXTERNAL = ["react", "@deepseek-ai/dsh-client-ui-primitives/client"];
 
 const result = await build({
   entryPoints: [path.join(root, "src/browser.js")],
